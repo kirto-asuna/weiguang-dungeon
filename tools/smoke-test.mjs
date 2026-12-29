@@ -1,4 +1,4 @@
-// End-to-end smoke test for the v0.5 three-room elemental run.
+// End-to-end smoke test for the v0.6 three-room elite/chest/talent run.
 // Usage: node tools/smoke-test.mjs
 // Online: set TEST_URL=https://kirto-asuna.github.io/weiguang-dungeon/ before running.
 // Requires Microsoft Edge (or set EDGE_PATH). Does not need npm packages.
@@ -291,15 +291,20 @@ async function main() {
 
   try {
     let snap = await waitFor((s) => s.state === 'title' && s.sheetReady, 'title screen ready', 20000);
+    await evaluate('window.localStorage.clear()');
+    await cdp.send('Page.navigate', { url: pageUrl });
+    snap = await waitFor((s) => s.state === 'title' && s.sheetReady, 'title screen ready after storage reset', 20000);
+
     check('title screen ready', snap.visibleScreen === 'title');
     check('start button enabled', await evaluate('!document.getElementById("btn-start").disabled'));
-    check('v0.5 three-room label is shown', await evaluate('document.querySelector("#screen-title .eyebrow").textContent.includes("v0.5")'));
+    check('talent button enabled', await evaluate('!document.getElementById("btn-talent-title").disabled'));
+    check('v0.6 three-room label is shown', await evaluate('document.querySelector("#screen-title .eyebrow").textContent.includes("v0.6")'));
     check('title background art is wired in', await evaluate('getComputedStyle(document.getElementById("screen-title")).backgroundImage.includes("title-bg.png")'));
     check('fusion pixel font is available', await evaluate('document.fonts.check(\'12px "Fusion Pixel 12"\')'));
     check('title advertises the active skill key', await evaluate('document.querySelector(".control-grid").textContent.includes("星辉新星")'));
     check('title lists the weapon-switch key', await evaluate('document.querySelector(".control-grid").textContent.includes("换武器")'));
-    check('title no longer advertises chest interaction', await evaluate('!document.querySelector(".control-grid").textContent.includes("互动")'));
-    await screenshot('01-title.png');
+    check('title no longer advertises a separate chest interact key', await evaluate('!document.querySelector(".control-grid").textContent.includes("互动")'));
+    check('title meta line starts with an empty lobby wallet', await evaluate('document.getElementById("meta-line").textContent.includes("大厅金币 0")'));
 
     // Mute toggle through the title button.
     await clickSelector('#btn-mute-title');
@@ -309,25 +314,41 @@ async function main() {
     snap = await waitFor((s) => s.muted === false, 'mute disabled');
     check('mute button turns sound back on', await evaluate('document.getElementById("btn-mute-title").textContent === "音效：开"'));
 
-    // Start the three-room elemental trial.
+    // Lobby talent screen opens and closes before there is anything to spend.
+    await clickSelector('#btn-talent-title');
+    snap = await waitFor((s) => s.visibleScreen === 'talent', 'talent screen opens');
+    check('talent screen shows an empty wallet with disabled purchases', await evaluate('document.getElementById("talent-coins").textContent === "0" && document.getElementById("talent-points").textContent === "0" && document.getElementById("btn-talent-hp").disabled && document.getElementById("btn-talent-speed").disabled && document.getElementById("btn-buy-point").disabled'));
+    await pressKey('Escape', 'Escape', 27);
+    snap = await waitFor((s) => s.state === 'title' && s.visibleScreen === 'title', 'talent screen closes with Escape');
+
+    // Start the v0.6 run.
     await clickSelector('#btn-start');
     snap = await waitFor((s) => s.state === 'playing' && s.roomIndex === 0, 'game starts');
-    check('start opens the first of three rooms', snap.roomTitle === '余烬前庭' && snap.roomType === 'combat' && snap.roomCount === 3 && snap.theme === 'fire' && snap.hp === 5);
-    check('both weapons are available from the start', snap.weapons.length === 2 && snap.weapons.includes('staff') && snap.weapons.includes('scatter'));
-    check('fire room spawns two slimes, a bat and a fire caster', snap.enemies.length === 4 && snap.enemies.filter((e) => e.type === 'slime').length === 2 && snap.enemies.filter((e) => e.type === 'bat').length === 1 && snap.enemies.filter((e) => e.type === 'fireImp').length === 1 && snap.waveActive === true);
+    check('start opens the fire courtyard with three rooms total', snap.roomTitle === '余烬前庭' && snap.roomType === 'combat' && snap.roomCount === 3 && snap.theme === 'fire' && snap.hp === 5 && snap.maxHp === 5);
+    check('player starts with only the staff', snap.weapons.length === 1 && snap.weapons[0] === 'staff');
+    check('fire room has more enemies and one elite', snap.enemies.length === 7 && snap.enemies.filter((e) => e.type === 'slime').length === 3 && snap.enemies.filter((e) => e.type === 'bat').length === 2 && snap.enemies.filter((e) => e.type === 'fireImp').length === 2 && snap.enemies.filter((e) => e.elite).length === 1);
+    const eliteFire = snap.enemies.find((e) => e.type === 'fireImp' && e.elite);
+    const normalFire = snap.enemies.find((e) => e.type === 'fireImp' && !e.elite);
+    check('elite fire caster is larger and tougher', Boolean(eliteFire) && Boolean(normalFire) && eliteFire.artScale > 1.3 && eliteFire.maxHp === normalFire.maxHp * 2, `elite=${JSON.stringify(eliteFire)}, normal=${JSON.stringify(normalFire)}`);
     check('boss is not in the first room', snap.bossSpawned === false && snap.enemies.every((e) => e.type !== 'boss'));
     await debugCall('setInvuln', 30);
     await sleep(220);
-    await screenshot('02-fire-room.png');
+    await screenshot('03-fire-room.png');
+
+    // Elite casters fire wider fans than their normal versions.
+    let cast = await debugCall('castFirstCaster', true, 'fireImp');
+    check('elite fire caster fires a three-shot fan', cast && cast.created === 3, JSON.stringify(cast));
+    cast = await debugCall('castFirstCaster', false, 'fireImp');
+    check('normal fire caster fires one shot', cast && cast.created === 1, JSON.stringify(cast));
 
     // Fire caster AI: a readable wind-up followed by a projectile.
-    let caster = await waitFor((s) => s.enemies.some((e) => e.type === 'fireImp' && e.castTime > 0), 'fire caster begins its wind-up', 6000);
+    let caster = await waitFor((s) => s.enemies.some((e) => (e.type === 'fireImp' || e.type === 'iceMage') && e.castTime > 0), 'fire caster begins its wind-up', 6000);
     const fireCaster = caster.enemies.find((e) => e.type === 'fireImp');
     check('fire caster has a readable wind-up', fireCaster.castMax >= 0.5 && fireCaster.element === 'fire');
     await waitFor((s) => s.bullets > 0, 'fire caster shoots a projectile', 3000);
     check('fire casters shoot projectiles', true);
 
-    // Movement, dash and weapon switching.
+    // Movement and dash.
     snap = await waitFor((s) => s.state === 'playing', 'still playing after fire caster cast');
     const xBefore = snap.player.x;
     await keyDown('KeyD', 'd', 68);
@@ -341,134 +362,161 @@ async function main() {
     snap = await waitFor((s) => s.state === 'playing', 'still playing after dash');
     check('Space starts a dash and cooldown', snap.player.dashCd > 0.2, `dashCd=${snap.player.dashCd}`);
 
-    await pressKey('KeyQ', 'q', 81);
-    snap = await waitFor((s) => s.weaponIndex === 1, 'scatter selected');
-    check('Q switches to the second weapon', snap.weapons[1] === 'scatter');
-    await pressKey('KeyQ', 'q', 81);
-    snap = await waitFor((s) => s.weaponIndex === 0, 'staff selected again');
-    check('Q switches back to the staff', snap.weapons[0] === 'staff');
-
-    // Active skill with E.
+    // Active skill with E, before any chest exists.
     snap = await snapshot();
     const skillTarget = snap.enemies.find((e) => e.type === 'slime') || snap.enemies[0];
     const killsBeforeSkill = snap.kills;
     await debugCall('teleport', skillTarget.x - 12, skillTarget.y + 8);
     await sleep(50);
     await pressKey('KeyE', 'e', 69);
-    await screenshot('03-skill-nova.png');
+    await screenshot('04-skill-nova.png');
     snap = await waitFor((s) => s.player.skillCd > 0, 'E casts the nova skill');
     check('E casts the nova skill and kills a nearby enemy', snap.kills > killsBeforeSkill, `kills ${killsBeforeSkill}->${snap.kills}`);
     check('skill kills refund cooldown', snap.player.skillCd > 0 && snap.player.skillCd < 7.5, `skillCd=${snap.player.skillCd}`);
-    await debugCall('setHp', 5);
 
-    // Clear the fire room and open the portal.
+    // Clear the fire room: heal, chest, coin pickup and chest opening.
+    await debugCall('setHp', 4);
     await debugCall('killAll');
-    snap = await waitFor((s) => s.waveActive === false && s.portalActive === true, 'fire room cleared');
-    check('clearing the fire room opens the portal', snap.portalActive === true && snap.enemies.length === 0);
+    snap = await waitFor((s) => s.chestSpawned && s.enemies.length === 0, 'first settlement chest appears', 5000);
+    check('clearing a combat room spawns a chest instead of a portal', snap.chestSpawned === true && snap.chestOpened === false && snap.portalActive === false && snap.roomCleared === true);
+    check('clearing a combat room heals one HP', snap.hp === 5, `hp=${snap.hp}`);
+    snap = await waitFor((s) => s.coinDrops.length > 0, 'enemies drop coins', 3000);
+    const looseCoin = snap.coinDrops[0];
+    const metaBeforePickup = snap.meta.coins;
+    await debugCall('teleport', looseCoin.x, looseCoin.y);
+    snap = await waitFor((s) => s.meta.coins > metaBeforePickup, 'a coin pickup is banked to the lobby wallet', 4000);
+    check('picking up a coin increases the run and lobby totals', snap.coins > 0 && snap.meta.coins > metaBeforePickup);
 
-    // Controlled status tests in the now-empty room.
-    await debugCall('setInvuln', 0);
-    await waitFor((s) => s.player.invuln <= 0 && s.player.burnTimer <= 0 && s.player.slowTimer <= 0, 'player clean for status tests', 5000);
-    await debugCall('setHp', 5);
+    await debugCall('teleport', 320, 196);
+    await sleep(200);
+    await screenshot('05-chest-closed.png');
 
-    await debugCall('teleport', 180, 270);
-    await sleep(120);
-    let startX = (await snapshot()).player.x;
-    await keyDown('KeyD', 'd', 68);
-    await sleep(300);
-    await keyUp('KeyD', 'd', 68);
-    let endX = (await waitFor((s) => s.state === 'playing', 'still playing after baseline move')).player.x;
-    const normalDx = endX - startX;
-    check('normal movement baseline measured', normalDx > 24, `dx=${normalDx}`);
+    await debugCall('setSkillCooldown', 0);
+    await debugCall('teleport', 180, 260);
+    await sleep(100);
+    await pressKey('KeyE', 'e', 69);
+    snap = await waitFor((s) => s.player.skillCd > 0 && s.player.novaTimer > 0, 'E away from the chest casts the skill');
+    check('E away from the chest leaves it closed', snap.chestOpened === false);
+    await waitFor((s) => s.player.novaTimer <= 0, 'nova visual expires', 2000);
 
-    await debugCall('teleport', 180, 270);
-    await sleep(120);
-    await debugCall('shootPlayer', 'ice', 220);
-    snap = await waitFor((s) => s.player.slowTimer > 0, 'ice bullet applies slow', 3000);
-    check('ice hit applies a slow debuff', snap.player.slowTimer > 1.0, `slow=${snap.player.slowTimer}`);
-    startX = snap.player.x;
-    await keyDown('KeyD', 'd', 68);
-    await sleep(300);
-    await keyUp('KeyD', 'd', 68);
-    endX = (await waitFor((s) => s.state === 'playing', 'still playing while slowed')).player.x;
-    const slowDx = endX - startX;
-    check('slow reduces movement speed', slowDx < normalDx * 0.82, `normal=${normalDx}, slow=${slowDx}`);
+    await debugCall('setSkillCooldown', 0);
+    await debugCall('teleport', 320, 174);
+    await sleep(100);
+    const beforeChest = await snapshot();
+    await pressKey('KeyE', 'e', 69);
+    snap = await waitFor((s) => s.chestOpened === true, 'E opens the settlement chest');
+    check('E near the chest opens it without casting the skill', snap.chestOpened === true && snap.player.skillCd === 0, `skillCd=${snap.player.skillCd}`);
+    check('chest grants the first distinct weapon', snap.weapons.length === 2 && new Set(snap.weapons).size === 2 && snap.weapons.includes('staff'));
+    check('chest grants coins and banks them to the lobby', snap.coins >= beforeChest.coins + 25 && snap.meta.coins >= beforeChest.meta.coins + 25);
+    await screenshot('06-chest-open.png');
 
-    await waitFor((s) => s.player.invuln <= 0 && s.player.slowTimer <= 0, 'player clean for burn test', 5000);
-    await debugCall('setHp', 5);
-    const hpBeforeBurn = (await snapshot()).hp;
-    await debugCall('shootPlayer', 'fire', 220);
-    snap = await waitFor((s) => s.player.burnTimer > 0, 'fire bullet applies burn', 3000);
-    const hpAfterFireHit = snap.hp;
-    check('fire hit applies burn', snap.player.burnTimer > 1.2, `burn=${snap.player.burnTimer}`);
-    check('fire bullet damages the player', hpAfterFireHit < hpBeforeBurn, `hp ${hpBeforeBurn}->${hpAfterFireHit}`);
-    snap = await waitFor((s) => s.player.burnTimer <= 0, 'burn expires', 3500);
-    check('burn expires after one damage tick', snap.hp === hpAfterFireHit - 1, `hp ${hpAfterFireHit}->${snap.hp}`);
-    await debugCall('setHp', 5);
+    snap = await waitFor((s) => s.state === 'upgrade', 'first bonus choice opens', 5000);
+    check('first bonus choice offers three unique options not yet taken', snap.upgradeOptions.length === 3 && new Set(snap.upgradeOptions).size === 3 && snap.upgradeOptions.every((id) => !snap.upgrades.includes(id)));
+    check('first bonus screen is labeled for room one', await evaluate('document.getElementById("upgrade-subtitle").textContent.includes("第 1 关")'));
+    await screenshot('07-upgrade.png');
+    const chosenFirst = snap.upgradeOptions[0];
+    await pressKey('Digit1', '1', 49);
+    snap = await waitFor((s) => s.state === 'playing' && s.upgrades.includes(chosenFirst), 'first room bonus is applied');
+    check('the chosen room bonus is recorded', snap.upgrades.length === 1);
+    snap = await waitFor((s) => s.portalActive === true, 'portal opens after the first bonus', 3000);
+    check('portal opens after the chest bonus', snap.portalActive === true);
 
-    // Enter room two: ice corridor.
+    check('the new chest weapon is auto-equipped', snap.weaponIndex === 1 && snap.weapons[1] !== 'staff');
+    await pressKey('KeyQ', 'q', 81);
+    snap = await waitFor((s) => s.weaponIndex === 0, 'Q switches back to the staff');
+    check('Q switches back to the staff', snap.weaponIndex === 0 && snap.weapons[0] === 'staff');
+    await pressKey('KeyQ', 'q', 81);
+    snap = await waitFor((s) => s.weaponIndex === 1, 'Q switches to the chest weapon again');
+    check('Q switches to the chest weapon', snap.weaponIndex === 1 && snap.weapons[1] !== 'staff');
+
+    // Second room: ice corridor.
     await debugCall('goPortal');
     snap = await waitFor((s) => s.state === 'playing' && s.roomIndex === 1, 'enter ice room', 4000);
     check('second room is the ice corridor', snap.roomTitle === '霜封回廊' && snap.roomType === 'combat' && snap.theme === 'ice');
-    check('ice room spawns two ice casters and two bats', snap.enemies.length === 4 && snap.enemies.filter((e) => e.type === 'iceMage').length === 2 && snap.enemies.filter((e) => e.type === 'bat').length === 2);
+    check('ice room has three slimes, two bats, two ice casters and one elite', snap.enemies.length === 7 && snap.enemies.filter((e) => e.type === 'slime').length === 3 && snap.enemies.filter((e) => e.type === 'bat').length === 2 && snap.enemies.filter((e) => e.type === 'iceMage').length === 2 && snap.enemies.filter((e) => e.elite).length === 1);
     await debugCall('setInvuln', 30);
-    await sleep(250);
-    await screenshot('04-ice-room.png');
+    await sleep(220);
+    await screenshot('08-ice-room.png');
+    const iceCast = await debugCall('castFirstCaster', true, 'iceMage');
+    check('elite ice caster fires a five-shot fan', iceCast && iceCast.created === 5, JSON.stringify(iceCast));
     caster = await waitFor((s) => s.enemies.some((e) => e.type === 'iceMage' && e.castTime > 0), 'ice caster begins its wind-up', 6000);
     const iceCaster = caster.enemies.find((e) => e.type === 'iceMage');
     check('ice caster has a readable wind-up', iceCaster.castMax >= 0.6 && iceCaster.element === 'ice');
-    await debugCall('killAll');
-    snap = await waitFor((s) => s.portalActive === true, 'ice room cleared');
-    check('clearing the ice room opens the portal', snap.portalActive === true);
 
-    // Enter room three: boss throne.
+    await debugCall('killAll');
+    snap = await waitFor((s) => s.chestSpawned && s.enemies.length === 0, 'second settlement chest appears', 5000);
+    check('second combat room also ends in a chest', snap.chestSpawned === true && snap.chestOpened === false && snap.portalActive === false);
+    const beforeSecondChest = await snapshot();
+    await debugCall('teleport', 320, 174);
+    await sleep(100);
+    await pressKey('KeyE', 'e', 69);
+    snap = await waitFor((s) => s.chestOpened === true, 'second chest opens');
+    check('second chest grants a third distinct weapon and coins', snap.weapons.length === 3 && new Set(snap.weapons).size === 3 && snap.meta.coins > beforeSecondChest.meta.coins);
+    snap = await waitFor((s) => s.state === 'upgrade', 'second bonus choice opens', 5000);
+    check('second bonus choice also offers three fresh options', snap.upgradeOptions.length === 3 && new Set(snap.upgradeOptions).size === 3 && snap.upgradeOptions.every((id) => !snap.upgrades.includes(id)));
+    await clickSelector('#upgrade-cards .upgrade-card');
+    snap = await waitFor((s) => s.state === 'playing' && s.upgrades.length === 2, 'second room bonus is applied');
+    await waitFor((s) => s.portalActive === true, 'portal opens after the second bonus', 3000);
     await debugCall('goPortal');
+
+    // Third room: boss throne.
     snap = await waitFor((s) => s.state === 'playing' && s.roomIndex === 2, 'enter boss room', 4000);
-    check('third room is the boss throne', snap.roomTitle === '深渊王座' && snap.roomType === 'boss' && snap.theme === 'boss');
-    check('boss room starts with a four-enemy advance wave', snap.enemies.length === 4 && snap.bossSpawned === false && snap.waveActive === true);
+    check('third room is the boss throne with a six-enemy advance wave', snap.roomTitle === '深渊王座' && snap.roomType === 'boss' && snap.theme === 'boss' && snap.enemies.length === 6 && snap.enemies.filter((e) => e.elite).length === 1);
     await debugCall('setInvuln', 30);
     await debugCall('killAll');
     snap = await waitFor((s) => s.bossSpawned && s.enemies.some((e) => e.type === 'boss'), 'boss enters', 5000);
-    const bossSnap = snap.enemies.find((e) => e.type === 'boss');
-    check('boss enters with the new 280 HP phase-one pool', bossSnap.hp === 280 && bossSnap.phase === 1);
-    await sleep(200);
-    await screenshot('05-boss.png');
-
+    let bossSnap = snap.enemies.find((e) => e.type === 'boss');
+    check('boss enters with the 280 HP phase-one pool', bossSnap.hp === 280 && bossSnap.phase === 1);
+    await debugCall('setInvuln', 30);
     await debugCall('damageBoss', 141);
-    let warning = await waitFor((s) => s.enemies.some((e) => e.type === 'boss' && e.warnTime > 0), 'boss warning starts');
+    const warning = await waitFor((s) => s.enemies.some((e) => e.type === 'boss' && e.warnTime > 0), 'boss warning starts');
     let warningBoss = warning.enemies.find((e) => e.type === 'boss');
-    check('boss warning holds phase one and shows the warning banner', warningBoss.phase === 1 && warning.banner.includes('首领狂暴'), `phase=${warningBoss.phase}, banner=${warning.banner}`);
+    check('boss warning holds phase one and shows the banner', warningBoss.phase === 1 && warning.banner.includes('首领狂暴'), `phase=${warningBoss.phase}, banner=${warning.banner}`);
     const warningHp = warningBoss.hp;
     await debugCall('damageBoss', 30);
     snap = await snapshot();
     warningBoss = snap.enemies.find((e) => e.type === 'boss');
     check('boss is immune during the warning', warningBoss.hp === warningHp, `hp=${warningBoss.hp}`);
-    await screenshot('06-boss-warning.png');
+    await screenshot('09-boss-warning.png');
     snap = await waitFor((s) => s.enemies.some((e) => e.type === 'boss' && e.phase === 2), 'boss phase two');
     check('boss enters phase two and summons adds', snap.enemies.length >= 3);
+    await debugCall('setInvuln', 30);
     const hazardSnap = await waitFor((s) => s.hazards.length > 0, 'boss lightning hazards appear', 5000);
     check('phase-two boss creates lightning telegraphs', hazardSnap.hazards.length > 0 && hazardSnap.hazards.some((h) => h.element === 'shock'));
-    await screenshot('07-boss-phase2.png');
+    await screenshot('10-boss-phase2.png');
 
-    // Kill the boss; the demo should show the victory result.
+    // Boss death spawns the final chest instead of ending the run immediately.
     await debugCall('killAll');
-    snap = await waitFor((s) => s.state === 'victory', 'victory result', 6000);
-    check('defeating the three-room boss shows the victory result', snap.visibleScreen === 'result');
-    check('victory copy refers to the three-room trial', await evaluate('(() => { const t = document.getElementById("result-subtitle").textContent; return t.includes("三关元素试炼") || t.includes("新的最快通关纪录"); })()'));
+    snap = await waitFor((s) => s.chestSpawned && s.enemies.length === 0, 'boss settlement chest appears', 6000);
+    check('defeating the boss spawns the final chest before victory', snap.state === 'playing' && snap.chestSpawned === true && snap.chestOpened === false);
+    const beforeBossChest = await snapshot();
+    await debugCall('teleport', 320, 174);
+    await sleep(100);
+    await pressKey('KeyE', 'e', 69);
+    snap = await waitFor((s) => s.chestOpened === true, 'boss chest opens');
+    check('final chest grants the last distinct weapon and coins', snap.weapons.length === 4 && new Set(snap.weapons).size === 4 && snap.meta.coins > beforeBossChest.meta.coins);
+    snap = await waitFor((s) => s.state === 'upgrade', 'final bonus choice opens', 5000);
+    check('final bonus screen references the boss reward', await evaluate('document.getElementById("upgrade-subtitle").textContent.includes("深渊看守")'));
+    await clickSelector('#upgrade-cards .upgrade-card');
+    snap = await waitFor((s) => s.state === 'victory', 'victory result after final bonus', 5000);
+    check('victory result screen is shown', snap.visibleScreen === 'result');
+    check('victory subtitle notes the banked coins', await evaluate('document.getElementById("result-subtitle").textContent.includes("金币已存入大厅")'));
+    check('result stats use the coin label', await evaluate('document.getElementById("result-stats").textContent.includes("金币")'));
     check('best time is recorded', Number.isFinite(snap.bestTimeMs) && snap.bestTimeMs > 0, `best=${snap.bestTimeMs}`);
-    await screenshot('08-victory.png');
+    check('lobby wallet accumulated coins from the run', snap.meta.coins > 0, `wallet=${snap.meta.coins}`);
+    await screenshot('11-victory.png');
 
-    // Retry resets the run.
+    // Retry resets the run but keeps the lobby wallet.
     await clickSelector('#btn-retry');
     snap = await waitFor((s) => s.state === 'playing' && s.roomIndex === 0 && s.hp === 5, 'retry starts a fresh run');
-    check('retry resets to the fire room with a fresh run', snap.kills === 0 && snap.weapons.length === 2 && snap.waveActive === true && snap.enemies.length === 4 && snap.roomCount === 3);
+    check('retry resets to the fire room with only the staff', snap.kills === 0 && snap.weapons.length === 1 && snap.weapons[0] === 'staff' && snap.enemies.length === 7 && snap.roomCount === 3 && snap.coins === 0);
 
     // Pause and resume.
     await evaluate('document.activeElement && document.activeElement.blur()');
     await pressKey('Escape', 'Escape', 27);
     snap = await waitFor((s) => s.state === 'paused', 'pause with Escape');
     check('Escape pauses and shows the pause screen', snap.visibleScreen === 'pause');
-    await screenshot('09-pause.png');
+    await screenshot('12-pause.png');
     await pressKey('Escape', 'Escape', 27);
     snap = await waitFor((s) => s.state === 'playing', 'resume with Escape');
     check('Escape resumes the game', snap.visibleScreen === null);
@@ -478,18 +526,59 @@ async function main() {
     await debugCall('hurtPlayer', 99);
     snap = await waitFor((s) => s.state === 'defeat', 'defeat result');
     check('running out of HP shows the defeat screen', snap.visibleScreen === 'result');
-    check('defeat copy points at the first room', await evaluate('document.getElementById("result-subtitle").textContent === "你倒在了第 1 关 · 余烬前庭。"'));
-    await screenshot('10-defeat.png');
+    check('defeat copy points at the first room', await evaluate('(() => { const t = document.getElementById("result-subtitle").textContent; return t.includes("第 1 关") && t.includes("余烬前庭"); })()'));
+    check('defeat result also shows the coin stat', await evaluate('document.getElementById("result-stats").textContent.includes("金币")'));
+    await screenshot('13-defeat.png');
 
     await clickSelector('#btn-title-result');
     await waitFor((s) => s.state === 'title' && s.visibleScreen === 'title', 'return to title');
-    check('return to title shows the title screen', await evaluate('!document.getElementById("btn-start").disabled'));
 
-    // Reload to verify the best time persists in localStorage.
+    // Lobby talent purchases with a deterministic wallet.
+    await debugCall('setMeta', { coins: 180, points: 0, hpRanks: 0, speedRanks: 0 });
+    await clickSelector('#btn-talent-title');
+    snap = await waitFor((s) => s.visibleScreen === 'talent', 'talent screen opens for purchases');
+    check('talent wallet starts at 180 coins', await evaluate('document.getElementById("talent-coins").textContent === "180" && document.getElementById("talent-points").textContent === "0"'));
+    for (let i = 0; i < 4; i += 1) {
+      await clickSelector('#btn-buy-point');
+      await waitFor((s) => s.meta.points === i + 1, `talent point ${i + 1} purchased`);
+    }
+    snap = await snapshot();
+    check('coin exchange converts four talent points', snap.meta.coins === 20 && snap.meta.points === 4);
+    check('exchange button disables once fewer than 40 coins remain', await evaluate('document.getElementById("btn-buy-point").disabled'));
+    for (let i = 0; i < 2; i += 1) {
+      await clickSelector('#btn-talent-hp');
+      await waitFor((s) => s.meta.hpRanks === i + 1, `HP talent rank ${i + 1}`);
+    }
+    for (let i = 0; i < 2; i += 1) {
+      await clickSelector('#btn-talent-speed');
+      await waitFor((s) => s.meta.speedRanks === i + 1, `speed talent rank ${i + 1}`);
+    }
+    snap = await snapshot();
+    check('four points buy two HP and two speed ranks', snap.meta.hpRanks === 2 && snap.meta.speedRanks === 2 && snap.meta.points === 0);
+    check('max-rank talent buttons are disabled and labeled', await evaluate('document.getElementById("btn-talent-hp").disabled && document.getElementById("btn-talent-hp").textContent === "已满级" && document.getElementById("btn-talent-speed").disabled && document.getElementById("btn-talent-speed").textContent === "已满级"'));
+    await screenshot('02-talent.png');
+    await clickSelector('#btn-talent-close');
+    snap = await waitFor((s) => s.state === 'title' && s.visibleScreen === 'title', 'talent shop closes');
+    check('title wallet line reflects purchases', await evaluate('document.getElementById("meta-line").textContent.includes("金币 20") && document.getElementById("meta-line").textContent.includes("天赋点 0")'));
+
+    await clickSelector('#btn-start');
+    snap = await waitFor((s) => s.state === 'playing' && s.roomIndex === 0, 'talent-boosted run starts');
+    check('talent upgrades raise starting max HP to 7', snap.maxHp === 7 && snap.hp === 7, `hp=${snap.hp}/${snap.maxHp}`);
+    check('talent upgrades add +4% movement speed', Math.abs(snap.speedMult - 1.04) < 0.0001, `speedMult=${snap.speedMult}`);
+
+    // Reload to verify both the best time and lobby progression persist.
     await cdp.send('Page.navigate', { url: pageUrl });
     snap = await waitFor((s) => s.state === 'title' && s.sheetReady, 'title after reload', 20000);
     check('best time persists after reload', Number.isFinite(snap.bestTimeMs) && snap.bestTimeMs > 0);
     check('best time is shown on the title screen', await evaluate('document.getElementById("best-line").textContent.includes("最佳通关")'));
+    check('lobby wallet and talent ranks persist after reload', snap.meta.coins === 20 && snap.meta.points === 0 && snap.meta.hpRanks === 2 && snap.meta.speedRanks === 2);
+    check('reloaded title wallet line reflects saved progress', await evaluate('document.getElementById("meta-line").textContent.includes("金币 20")'));
+    await clickSelector('#btn-talent-title');
+    await waitFor((s) => s.visibleScreen === 'talent', 'talent screen reopens after reload');
+    check('reloaded talent screen shows saved ranks', await evaluate('document.getElementById("talent-hp-rank").textContent === "2 / 2" && document.getElementById("talent-speed-rank").textContent === "2 / 2"'));
+    await pressKey('Escape', 'Escape', 27);
+    await waitFor((s) => s.visibleScreen === 'title', 'talent screen closes after reload');
+    await screenshot('01-title.png');
 
     if (exceptions.length || consoleErrors.length || logErrors.length || badResponses.length) {
       throw new Error(

@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="微光地牢 v0.5：三关元素试炼。火灵、冰灵、落雷 Boss，双武器与主动技能星辉新星。零构建、纯 Canvas 的像素风俯视角动作小游戏，桌面键鼠，打开网页即玩。">
+  <meta name="description" content="微光地牢 v0.6：精英三关、结算宝箱与大厅天赋。新增精英火灵与精英冰灵、宝箱武器与金币、每关加成选择，以及可持久化的大厅天赋。零构建、纯 Canvas 的像素风俯视角动作小游戏，桌面键鼠，打开网页即玩。">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="微光地牢 · 三关元素试炼 v0.5">
-  <meta property="og:description" content="三关元素试炼：火灵灼烧、冰灵缓速、落雷 Boss 与可主动释放的星辉新星。0x72 像素美术、程序化光影与像素 UI。">
+  <meta property="og:title" content="微光地牢 · 精英三关与大厅天赋 v0.6">
+  <meta property="og:description" content="精英怪、宝箱武器、金币与天赋点。挑战精英火灵、精英冰灵与深渊看守，在每关结束后选择加成，并在大厅用金币强化生命与移速。">
   <meta property="og:url" content="https://kirto-asuna.github.io/weiguang-dungeon/">
   <meta property="og:image" content="https://kirto-asuna.github.io/weiguang-dungeon/screenshots/01-title.png">
   <meta name="twitter:card" content="summary_large_image">
-  <title>微光地牢 · 三关元素试炼 v0.5</title>
+  <title>微光地牢 · 精英三关与大厅天赋 v0.6</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230b0914'/%3E%3Crect x='4' y='4' width='8' height='8' fill='%23f0c76a'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%238af7ff'/%3E%3C/svg%3E">
   <link rel="preload" as="image" href="assets/tilemap_packed.png">
   <link rel="preload" as="image" href="assets/title-bg.png">
@@ -25,9 +25,9 @@
       <div id="ui">
         <section id="screen-title" class="overlay">
           <div class="panel title-panel">
-            <div class="eyebrow">三关元素试炼 · v0.5</div>
+            <div class="eyebrow">三关元素试炼 · v0.6</div>
             <h1><span class="accent">微光</span>地牢</h1>
-            <p class="tagline">穿越余烬与霜封，击败落雷深渊看守。</p>
+            <p class="tagline">带着宝箱里的新武器，越过精英与风暴。</p>
             <div class="control-grid" aria-label="操作说明">
               <span><kbd>WASD</kbd> 移动</span>
               <span><kbd>鼠标</kbd> 瞄准</span>
@@ -38,9 +38,11 @@
             </div>
             <div class="actions">
               <button id="btn-start" class="btn primary" type="button" disabled>载入素材…</button>
+              <button id="btn-talent-title" class="btn ghost" type="button" disabled>天赋</button>
               <button id="btn-mute-title" class="btn ghost" type="button">音效：开</button>
             </div>
             <p class="small muted">Esc 暂停 · M 静音 · 桌面键鼠游玩</p>
+            <p id="meta-line" class="small meta-line">大厅金币 0 · 天赋点 0</p>
             <p id="best-line" class="small best-line">尚无通关纪录</p>
           </div>
         </section>
@@ -59,11 +61,44 @@
           </div>
         </section>
 
-        <section id="screen-upgrade" class="overlay hidden" aria-label="选择升级">
+        <section id="screen-talent" class="overlay hidden" aria-label="大厅天赋">
+          <div class="panel talent-panel">
+            <div class="eyebrow">微光大厅</div>
+            <h2>天赋修炼</h2>
+            <p class="muted small">用金币兑换天赋点，再用天赋点强化角色。天赋永久生效。</p>
+            <div class="talent-wallet">
+              <span>大厅金币 <strong id="talent-coins">0</strong></span>
+              <span>天赋点 <strong id="talent-points">0</strong></span>
+            </div>
+            <div class="talent-list">
+              <div class="talent-row">
+                <div>
+                  <div class="talent-name">生命强化 <span id="talent-hp-rank">0 / 2</span></div>
+                  <div class="talent-desc">生命上限 +1 · 每级</div>
+                </div>
+                <button id="btn-talent-hp" class="btn talent-btn" type="button">升级</button>
+              </div>
+              <div class="talent-row">
+                <div>
+                  <div class="talent-name">轻灵步伐 <span id="talent-speed-rank">0 / 2</span></div>
+                  <div class="talent-desc">移动速度 +2% · 每级</div>
+                </div>
+                <button id="btn-talent-speed" class="btn talent-btn" type="button">升级</button>
+              </div>
+            </div>
+            <div class="talent-actions">
+              <button id="btn-buy-point" class="btn primary" type="button">兑换天赋点</button>
+              <button id="btn-talent-close" class="btn ghost" type="button">返回标题</button>
+            </div>
+            <p class="small muted talent-note">每 40 金币兑换 1 点天赋点；每项天赋最多 2 级。</p>
+          </div>
+        </section>
+
+        <section id="screen-upgrade" class="overlay hidden" aria-label="选择关卡加成">
           <div class="panel upgrade-panel">
-            <div class="eyebrow">微光祭坛</div>
-            <h2>选择一项祝福</h2>
-            <p class="muted small">只能选择一项，选定后在本次试炼中生效。</p>
+            <div class="eyebrow">试炼奖励</div>
+            <h2>选择一项加成</h2>
+            <p id="upgrade-subtitle" class="muted small">完成关卡后，从三项加成中选择一项。</p>
             <div id="upgrade-cards" class="upgrade-grid"></div>
           </div>
         </section>

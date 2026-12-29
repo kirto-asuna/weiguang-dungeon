@@ -8,6 +8,15 @@
   const FONT = '"Fusion Pixel 12", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "SimHei", sans-serif';
   const STEP = 1 / 60;
   const SETTINGS_KEY = 'microDungeon.v5.settings';
+  const META_KEY = 'microDungeon.v1.meta';
+
+  // Lobby progression. Numbers are deliberately small so permanent power stays modest.
+  const TALENT = Object.freeze({
+    pointCost: 40,
+    maxRank: 2,
+    hpPerRank: 1,
+    speedPerRank: 0.02,
+  });
 
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
@@ -61,12 +70,14 @@
   const screens = {
     title: document.getElementById('screen-title'),
     pause: document.getElementById('screen-pause'),
+    talent: document.getElementById('screen-talent'),
     upgrade: document.getElementById('screen-upgrade'),
     result: document.getElementById('screen-result'),
   };
 
   const ui = {
     start: document.getElementById('btn-start'),
+    talentTitle: document.getElementById('btn-talent-title'),
     muteTitle: document.getElementById('btn-mute-title'),
     resume: document.getElementById('btn-resume'),
     restartPause: document.getElementById('btn-restart-pause'),
@@ -75,11 +86,21 @@
     retry: document.getElementById('btn-retry'),
     titleResult: document.getElementById('btn-title-result'),
     upgradeCards: document.getElementById('upgrade-cards'),
+    upgradeSubtitle: document.getElementById('upgrade-subtitle'),
     bestLine: document.getElementById('best-line'),
+    metaLine: document.getElementById('meta-line'),
     resultEyebrow: document.getElementById('result-eyebrow'),
     resultTitle: document.getElementById('result-title'),
     resultSubtitle: document.getElementById('result-subtitle'),
     resultStats: document.getElementById('result-stats'),
+    talentCoins: document.getElementById('talent-coins'),
+    talentPoints: document.getElementById('talent-points'),
+    talentHpRank: document.getElementById('talent-hp-rank'),
+    talentSpeedRank: document.getElementById('talent-speed-rank'),
+    talentHp: document.getElementById('btn-talent-hp'),
+    talentSpeed: document.getElementById('btn-talent-speed'),
+    buyPoint: document.getElementById('btn-buy-point'),
+    talentClose: document.getElementById('btn-talent-close'),
   };
 
   // ---------------------------------------------------------------------------
@@ -182,6 +203,7 @@
     PLAYING: 'playing',
     PAUSED: 'paused',
     UPGRADE: 'upgrade',
+    TALENT: 'talent',
     VICTORY: 'victory',
     DEFEAT: 'defeat',
   });
@@ -215,6 +237,45 @@
       color: '#ffd66b',
       sound: 'shootScatter',
     },
+    pyro: {
+      id: 'pyro',
+      name: '炎心法杖',
+      tag: '爆裂火球',
+      cooldown: 0.62,
+      damage: 18,
+      speed: 300,
+      pellets: 1,
+      spread: 0,
+      life: 1.05,
+      size: 6,
+      color: '#ff9a55',
+      sound: 'shootPyro',
+      splashRadius: 30,
+      splashMult: 0.5,
+    },
+    frost: {
+      id: 'frost',
+      name: '霜刃',
+      tag: '穿透冰刃',
+      cooldown: 0.3,
+      damage: 11,
+      speed: 480,
+      pellets: 1,
+      spread: 0,
+      life: 0.7,
+      size: 4,
+      color: '#8fe9ff',
+      sound: 'shootFrost',
+      pierce: 2,
+    },
+  };
+
+  const CHEST_WEAPONS = ['scatter', 'pyro', 'frost'];
+  const WEAPON_ICONS = {
+    staff: 'weapon_green_magic_staff',
+    scatter: 'weapon_baton_with_spikes',
+    pyro: 'weapon_red_magic_staff',
+    frost: 'weapon_regular_sword',
   };
 
   const UPGRADES = [
@@ -231,36 +292,44 @@
       type: 'combat',
       theme: 'fire',
       title: '余烬前庭',
-      hint: '火灵的火球会灼烧你，清场后走进传送门',
+      hint: '击败精英火灵，清场后打开宝箱选择加成',
       spawns: [
-        { type: 'slime', x: 164, y: 124 },
-        { type: 'slime', x: 476, y: 146 },
-        { type: 'bat', x: 244, y: 206 },
-        { type: 'fireImp', x: 362, y: 112 },
+        { type: 'slime', x: 152, y: 128 },
+        { type: 'slime', x: 320, y: 104 },
+        { type: 'slime', x: 476, y: 138 },
+        { type: 'bat', x: 228, y: 208 },
+        { type: 'bat', x: 412, y: 204 },
+        { type: 'fireImp', x: 374, y: 118 },
+        { type: 'fireImp', x: 236, y: 142, elite: true },
       ],
     },
     {
       type: 'combat',
       theme: 'ice',
       title: '霜封回廊',
-      hint: '冰灵会冻缓你的脚步，用冲刺或新星突围',
+      hint: '精英冰灵会射出五连冰锥，注意冰缓',
       spawns: [
-        { type: 'iceMage', x: 170, y: 126 },
-        { type: 'iceMage', x: 470, y: 126 },
-        { type: 'bat', x: 238, y: 214 },
-        { type: 'bat', x: 402, y: 214 },
+        { type: 'slime', x: 154, y: 122 },
+        { type: 'slime', x: 320, y: 112 },
+        { type: 'slime', x: 490, y: 150 },
+        { type: 'bat', x: 238, y: 212 },
+        { type: 'bat', x: 402, y: 212 },
+        { type: 'iceMage', x: 168, y: 130 },
+        { type: 'iceMage', x: 474, y: 126, elite: true },
       ],
     },
     {
       type: 'boss',
       theme: 'boss',
       title: '深渊王座',
-      hint: '击败深渊看守，完成三关元素试炼',
+      hint: '先清守卫再战深渊看守，精英冰灵会封路',
       spawns: [
         { type: 'slime', x: 188, y: 124 },
         { type: 'slime', x: 452, y: 124 },
+        { type: 'slime', x: 320, y: 110 },
         { type: 'bat', x: 238, y: 196 },
         { type: 'bat', x: 402, y: 196 },
+        { type: 'iceMage', x: 320, y: 100, elite: true },
       ],
       boss: { x: 320, y: 146 },
     },
@@ -380,6 +449,17 @@
         noise(0.08, 0.04, 1900);
         tone(150, 0.12, 'square', 0.038, 70);
       },
+      shootPyro() {
+        noise(0.15, 0.045, 850);
+        tone(150, 0.2, 'sawtooth', 0.045, 60);
+      },
+      shootFrost() {
+        tone(1250, 0.07, 'triangle', 0.024, 700);
+        noise(0.06, 0.018, 3000);
+      },
+      talent() {
+        motif([67, 72, 76, 79], 'triangle', 0.035, 0.08);
+      },
       hit() {
         tone(520, 0.035, 'square', 0.022, 300);
       },
@@ -470,6 +550,7 @@
   // Runtime state
   // ---------------------------------------------------------------------------
   const settings = { muted: false, bestTimeMs: null };
+  const meta = { coins: 0, points: 0, hpRanks: 0, speedRanks: 0 };
   const debugEnabled = new URLSearchParams(window.location.search).has('debug');
 
   let sheetReady = false;
@@ -499,7 +580,6 @@
     keys: new Set(),
     mouse: { x: 320, y: 180, inside: false, down: false },
     dashBuffer: 0,
-    interact: false,
     skill: false,
   };
 
@@ -531,6 +611,109 @@
     } catch (err) {
       // Ignore storage failures; the game still works for this session.
     }
+  }
+
+  function loadMeta() {
+    try {
+      const raw = window.localStorage.getItem(META_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return;
+      meta.coins = Math.max(0, Math.floor(Number(parsed.coins) || 0));
+      meta.points = Math.max(0, Math.floor(Number(parsed.points) || 0));
+      meta.hpRanks = clamp(Math.floor(Number(parsed.hpRanks) || 0), 0, TALENT.maxRank);
+      meta.speedRanks = clamp(Math.floor(Number(parsed.speedRanks) || 0), 0, TALENT.maxRank);
+    } catch (err) {
+      // Ignore storage failures.
+    }
+  }
+
+  function saveMeta() {
+    try {
+      window.localStorage.setItem(META_KEY, JSON.stringify(meta));
+    } catch (err) {
+      // Ignore storage failures.
+    }
+  }
+
+  function maxHpWithMeta() {
+    return 5 + meta.hpRanks * TALENT.hpPerRank;
+  }
+
+  function speedMultWithMeta() {
+    return 1 + meta.speedRanks * TALENT.speedPerRank;
+  }
+
+  function addCoins(amount) {
+    const value = Math.max(0, Math.floor(Number(amount) || 0));
+    if (!run || value === 0) return;
+    run.coins += value;
+    meta.coins += value;
+    saveMeta();
+  }
+
+  function updateMetaLine() {
+    if (ui.metaLine) ui.metaLine.textContent = `大厅金币 ${meta.coins} · 天赋点 ${meta.points}`;
+  }
+
+  function updateTalentScreen() {
+    if (!ui.talentCoins) return;
+    ui.talentCoins.textContent = String(meta.coins);
+    ui.talentPoints.textContent = String(meta.points);
+    ui.talentHpRank.textContent = `${meta.hpRanks} / ${TALENT.maxRank}`;
+    ui.talentSpeedRank.textContent = `${meta.speedRanks} / ${TALENT.maxRank}`;
+
+    ui.talentHp.disabled = meta.points <= 0 || meta.hpRanks >= TALENT.maxRank;
+    ui.talentHp.textContent = meta.hpRanks >= TALENT.maxRank ? '已满级' : '升级';
+    ui.talentSpeed.disabled = meta.points <= 0 || meta.speedRanks >= TALENT.maxRank;
+    ui.talentSpeed.textContent = meta.speedRanks >= TALENT.maxRank ? '已满级' : '升级';
+
+    ui.buyPoint.disabled = meta.coins < TALENT.pointCost;
+    ui.buyPoint.textContent = `兑换天赋点（${TALENT.pointCost} 金币）`;
+  }
+
+  function openTalentScreen() {
+    if (state !== ST.TITLE) return;
+    state = ST.TALENT;
+    clearInput();
+    Sfx.init();
+    Sfx.click();
+    updateTalentScreen();
+    setVisibleScreen('talent');
+    announce('天赋修炼');
+  }
+
+  function closeTalentScreen() {
+    if (state !== ST.TALENT) return;
+    state = ST.TITLE;
+    Sfx.click();
+    updateMetaLine();
+    setVisibleScreen('title');
+    announce('返回标题');
+  }
+
+  function buyTalentPoint() {
+    if (state !== ST.TALENT || meta.coins < TALENT.pointCost) return;
+    meta.coins -= TALENT.pointCost;
+    meta.points += 1;
+    saveMeta();
+    Sfx.coin();
+    updateTalentScreen();
+    updateMetaLine();
+  }
+
+  function buyTalentRank(kind) {
+    if (state !== ST.TALENT) return;
+    const key = kind === 'speed' ? 'speedRanks' : 'hpRanks';
+    if (meta.points <= 0 || meta[key] >= TALENT.maxRank) return;
+    meta.points -= 1;
+    meta[key] += 1;
+    saveMeta();
+    Sfx.talent();
+    updateTalentScreen();
+    updateMetaLine();
+    if (kind === 'speed') announce('轻灵步伐提升');
+    else announce('生命强化提升');
   }
 
   function updateMuteLabels() {
@@ -585,6 +768,7 @@
     const focusTarget = {
       title: ui.start,
       pause: ui.resume,
+      talent: ui.talentClose,
       upgrade: ui.upgradeCards.querySelector('button'),
       result: ui.retry,
     }[name];
@@ -629,11 +813,12 @@
   }
 
   function createRunState() {
+    const maxHp = maxHpWithMeta();
     return {
       roomIndex: 0,
-      hp: 5,
-      maxHp: 5,
-      weapons: ['staff', 'scatter'],
+      hp: maxHp,
+      maxHp,
+      weapons: ['staff'],
       weaponIndex: 0,
       upgrades: [],
       stats: { damageMult: 1, cooldownMult: 1, dashCdMult: 1 },
@@ -646,8 +831,11 @@
       portalGrace: 0,
       pendingUpgradeTimer: 0,
       roomCleared: false,
+      chestSpawned: false,
       chestOpened: false,
+      chestLoot: null,
       upgradeOptions: [],
+      upgradeRoomIndex: 0,
       waveActive: false,
       bossSpawned: false,
       bossSpawnTimer: 0,
@@ -680,7 +868,7 @@
     player.trail = [];
   }
 
-  function spawnEnemy(type, x, y) {
+  function spawnEnemy(type, x, y, elite = false) {
     const base = {
       x,
       y,
@@ -690,6 +878,7 @@
       seed: Math.random() * TAU,
       knockX: 0,
       knockY: 0,
+      elite: Boolean(elite),
     };
 
     if (type === 'slime') {
@@ -722,17 +911,20 @@
 
     if (type === 'fireImp' || type === 'iceMage') {
       const isFire = type === 'fireImp';
+      const eliteScale = base.elite ? 1.4 : 1;
+      const baseHp = isFire ? 30 : 36;
       enemies.push({
         ...base,
         type,
-        r: isFire ? 6 : 7,
-        hp: isFire ? 30 : 36,
-        maxHp: isFire ? 30 : 36,
+        r: (isFire ? 6 : 7) * eliteScale,
+        hp: Math.round(baseHp * (base.elite ? 2 : 1)),
+        maxHp: Math.round(baseHp * (base.elite ? 2 : 1)),
         speed: isFire ? 42 : 31,
         contact: 1,
+        artScale: eliteScale,
         element: isFire ? 'fire' : 'ice',
         shootTimer: (isFire ? 1.2 : 1.5) + Math.random() * 0.6,
-        shootCd: isFire ? 2.2 : 2.9,
+        shootCd: (isFire ? 2.2 : 2.9) * (base.elite ? 0.85 : 1),
         castTime: 0,
         castMax: isFire ? 0.55 : 0.65,
         castElement: isFire ? 'fire' : 'ice',
@@ -776,8 +968,11 @@
     run.portalGrace = 0.3;
     run.pendingUpgradeTimer = 0;
     run.roomCleared = false;
+    run.chestSpawned = false;
     run.chestOpened = false;
+    run.chestLoot = null;
     run.upgradeOptions = [];
+    run.upgradeRoomIndex = index;
     run.waveActive = room.spawns.length > 0;
     run.bossSpawned = false;
     run.bossSpawnTimer = 0;
@@ -792,7 +987,7 @@
     boss = null;
     resetPlayer(run.player);
 
-    room.spawns.forEach((spawn) => spawnEnemy(spawn.type, spawn.x, spawn.y));
+    room.spawns.forEach((spawn) => spawnEnemy(spawn.type, spawn.x, spawn.y, spawn.elite));
 
     if (room.type === 'rest') {
       if (run.hp < run.maxHp) run.hp += 1;
@@ -819,6 +1014,7 @@
     setVisibleScreen('title');
     updateBestLine();
     updateMuteLabels();
+    updateMetaLine();
   }
 
   function startRun() {
@@ -887,13 +1083,13 @@
     ui.resultTitle.textContent = victory ? '凯旋' : '陨落';
     ui.resultTitle.className = victory ? 'win' : 'lose';
     ui.resultSubtitle.textContent = victory
-      ? (newRecord ? '新的最快通关纪录！' : '你击败了深渊看守，三关元素试炼完成。')
-      : `你倒在了第 ${run.roomIndex + 1} 关 · ${ROOMS[run.roomIndex].title}。`;
+      ? (newRecord ? '新的最快通关纪录！金币已存入大厅。' : '你击败了深渊看守，三关元素试炼完成。金币已存入大厅。')
+      : `你倒在了第 ${run.roomIndex + 1} 关 · ${ROOMS[run.roomIndex].title}。金币已存入大厅。`;
 
     ui.resultStats.innerHTML = [
       `<div class="stat"><span>用时</span><strong>${formatTime(run.time)}</strong></div>`,
       `<div class="stat"><span>击倒</span><strong>${run.kills}</strong></div>`,
-      `<div class="stat"><span>星尘</span><strong>${run.coins}</strong></div>`,
+      `<div class="stat"><span>金币</span><strong>${run.coins}</strong></div>`,
       `<div class="stat"><span>承受伤害</span><strong>${run.damageTaken}</strong></div>`,
     ].join('');
 
@@ -1032,15 +1228,31 @@
     // 汲血锋刃与濒死疾走是运行时判定，见 damageEnemy / hurtPlayer。
   }
 
+  function resolveRoomRewardChoice() {
+    if (!run) return;
+    const room = currentRoom();
+    run.pendingUpgradeTimer = 0;
+    if (room && room.type === 'boss') {
+      run.victoryTimer = 0.9;
+    } else {
+      activatePortal(0.35, { announce: false });
+    }
+  }
+
   function openUpgradeScreen() {
     if (state !== ST.PLAYING || !run) return;
     const available = UPGRADES.filter((upgrade) => !run.upgrades.includes(upgrade.id));
     if (available.length === 0) {
-      activatePortal(0.4, { announce: true });
+      run.hp = Math.min(run.maxHp, run.hp + 2);
+      showBanner('没有新的加成了', '回复 2 点生命，继续前进', 1.7);
+      resolveRoomRewardChoice();
       return;
     }
 
     run.upgradeOptions = shuffle(available).slice(0, 3);
+    ui.upgradeSubtitle.textContent = currentRoom().type === 'boss'
+      ? '击败深渊看守后，选择一项加成作为本次试炼的最后奖励。'
+      : `完成第 ${run.roomIndex + 1} 关后，从三项加成中选择一项。`;
     ui.upgradeCards.innerHTML = '';
 
     run.upgradeOptions.forEach((def, index) => {
@@ -1071,7 +1283,7 @@
     acc = 0;
     Sfx.pauseMusic();
     setVisibleScreen('upgrade');
-    announce('在微光祭坛选择一项祝福');
+    announce('在关卡奖励中选择一项加成');
   }
 
   function chooseUpgrade(id) {
@@ -1088,21 +1300,89 @@
     setVisibleScreen(null);
     Sfx.startMusic();
     Sfx.upgrade();
-    showBanner(`获得祝福 · ${def.name}`, def.desc, 2.1);
-    activatePortal(0.35, { announce: false });
-    announce(`获得祝福：${def.name}`);
+    showBanner(`获得加成 · ${def.name}`, def.desc, 2.1);
+    resolveRoomRewardChoice();
+    announce(`获得加成：${def.name}`);
+  }
+
+  function spawnSettlementChest() {
+    if (!run || run.chestSpawned) return;
+    run.chestSpawned = true;
+    run.chestOpened = false;
+    run.roomCleared = true;
+    run.pendingUpgradeTimer = 0;
+    run.portalActive = false;
+    for (const bullet of bullets) bullet.life = 0;
+    hazards = [];
+    run.player.burnTimer = 0;
+    run.player.slowTimer = 0;
+    run.player.invuln = Math.max(run.player.invuln, 0.7);
+
+    const room = currentRoom();
+    if (room && room.type === 'combat' && run.hp < run.maxHp) {
+      run.hp += 1;
+      addDamageNumber(run.player.x, run.player.y - 20, '清场 +1', '#7dffa6');
+      addBurst(run.player.x, run.player.y, 8, '#7dffa6');
+      Sfx.heal();
+    }
+
+    addBurst(ROOM_CENTER.x, ROOM_CENTER.y, 22, '#ffd66b');
+    addBurst(ROOM_CENTER.x, ROOM_CENTER.y, 10, '#b996ff');
+    showBanner('结算宝箱', '走到中央宝箱旁按 E，获得武器与金币', 2.2);
+    announce('结算宝箱出现，走到宝箱旁按 E 打开');
+  }
+
+  function chestNearPlayer() {
+    if (!run || !run.chestSpawned || run.chestOpened || state !== ST.PLAYING) return false;
+    return Math.hypot(run.player.x - ROOM_CENTER.x, run.player.y - ROOM_CENTER.y) < 40;
+  }
+
+  function tryOpenChestNearby() {
+    if (!chestNearPlayer()) return false;
+    openChest();
+    return true;
   }
 
   function openChest() {
-    if (!run || run.chestOpened) return;
+    if (!run || !run.chestSpawned || run.chestOpened) return;
     run.chestOpened = true;
-    if (!run.weapons.includes('scatter')) run.weapons.push('scatter');
+
+    const rewardCoins = [25, 30, 40][run.roomIndex] ?? 30;
+    let looseCoins = 0;
+    for (const coin of coins) {
+      if (!coin.collected) {
+        coin.collected = true;
+        looseCoins += coin.value;
+      }
+    }
+    coins = [];
+    addCoins(rewardCoins + looseCoins);
+
+    const remaining = CHEST_WEAPONS.filter((id) => !run.weapons.includes(id));
+    let weapon = null;
+    if (remaining.length > 0) {
+      weapon = WEAPONS[remaining[Math.floor(Math.random() * remaining.length)]];
+      run.weapons.push(weapon.id);
+      run.weaponIndex = run.weapons.length - 1;
+      run.player.fireCd = 0;
+    } else {
+      addCoins(15);
+    }
+    run.chestLoot = { coins: rewardCoins + looseCoins, weaponId: weapon ? weapon.id : null };
+
     Sfx.chest();
     addBurst(ROOM_CENTER.x, ROOM_CENTER.y, 18, '#ffd66b');
     addBurst(ROOM_CENTER.x, ROOM_CENTER.y, 10, '#8af7ff');
-    showBanner('获得新武器 · 星屑霰弹', '按 Q 切换武器，近距离五连爆发', 2.4);
-    activatePortal(0.45, { announce: false });
-    announce('获得新武器星屑霰弹，按 Q 切换');
+    const totalCoins = rewardCoins + looseCoins + (weapon ? 0 : 15);
+    if (weapon) {
+      showBanner(`获得武器 · ${weapon.name}`, `${weapon.tag} · 金币 +${totalCoins}`, 2.2);
+      announce(`获得武器 ${weapon.name}，金币加 ${totalCoins}，即将选择关卡加成`);
+    } else {
+      showBanner('获得额外金币', `金币 +${totalCoins}`, 2.2);
+      announce('获得额外金币，即将选择关卡加成');
+    }
+    updateMetaLine();
+    run.pendingUpgradeTimer = 0.7;
   }
 
   function cycleWeapon() {
@@ -1136,6 +1416,10 @@
         life: weapon.life,
         maxLife: weapon.life,
         color: weapon.color,
+        pierce: weapon.pierce || 0,
+        splashRadius: weapon.splashRadius || 0,
+        splashDamage: (weapon.damage * (weapon.splashMult || 0)) * run.stats.damageMult,
+        hitEnemies: null,
       });
     }
 
@@ -1153,6 +1437,8 @@
     }
 
     if (weapon.sound === 'shootScatter') Sfx.shootScatter();
+    else if (weapon.sound === 'shootPyro') Sfx.shootPyro();
+    else if (weapon.sound === 'shootFrost') Sfx.shootFrost();
     else Sfx.shootStaff();
   }
 
@@ -1279,7 +1565,7 @@
       return;
     }
 
-    dropCoins(enemy.x, enemy.y, 1);
+    dropCoins(enemy.x, enemy.y, enemy.elite ? 3 : 1);
     const deathColor =
       enemy.element === 'fire' ? '#ff9a55' : enemy.element === 'ice' ? '#8fe9ff' : enemy.type === 'slime' ? '#6df5a0' : '#c9b9ff';
     addBurst(enemy.x, enemy.y, 12, deathColor);
@@ -1312,9 +1598,9 @@
 
     addBurst(bossEnemy.x, bossEnemy.y, 40, '#ff7a9c');
     addBurst(bossEnemy.x, bossEnemy.y, 20, '#8af7ff');
-    run.victoryTimer = 1.4;
-    showBanner('深渊看守已倒下', '三关试炼完成', 1.4);
-    announce('深渊看守已倒下，三关试炼完成');
+    spawnSettlementChest();
+    showBanner('深渊看守已倒下', '打开结算宝箱，领取最后的武器与加成', 2.2);
+    announce('深渊看守已倒下，打开结算宝箱领取最后的奖励');
   }
 
   function updateBoss(bossEnemy, dt) {
@@ -1461,12 +1747,20 @@
     const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
     const ox = enemy.x + Math.cos(angle) * 8;
     const oy = enemy.y - 12 + Math.sin(angle) * 8;
+    const elite = Boolean(enemy.elite);
     if (enemy.element === 'fire') {
-      spawnEnemyBullet(ox, oy, angle, 146, 'fire', { r: 4.2, life: 4.6 });
+      const count = elite ? 3 : 1;
+      const spread = elite ? 0.28 : 0;
+      for (let i = 0; i < count; i += 1) {
+        const offset = count > 1 ? (i - (count - 1) / 2) * spread : 0;
+        spawnEnemyBullet(ox, oy, angle + offset, 146, 'fire', { r: 4.2, life: 4.6 });
+      }
       Sfx.fireShot();
       addBurst(ox, oy, 8, '#ff9a55');
     } else {
-      for (const offset of [-0.2, 0, 0.2]) {
+      const count = elite ? 5 : 3;
+      for (let i = 0; i < count; i += 1) {
+        const offset = (i - (count - 1) / 2) * 0.2;
         spawnEnemyBullet(ox, oy, angle + offset, 132, 'ice', { r: 3.5, life: 4.8 });
       }
       Sfx.iceShot();
@@ -1604,6 +1898,7 @@
         let hit = null;
         for (const enemy of enemies) {
           if (enemy.dead) continue;
+          if (bullet.hitEnemies && bullet.hitEnemies.has(enemy)) continue;
           if (Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) < enemy.r + bullet.r) {
             hit = enemy;
             break;
@@ -1611,7 +1906,24 @@
         }
         if (hit) {
           damageEnemy(hit, bullet.damage, player.x, player.y);
-          bullets.splice(i, 1);
+          if (bullet.splashRadius > 0) {
+            for (const enemy of enemies) {
+              if (enemy.dead || enemy === hit) continue;
+              if (Math.hypot(enemy.x - hit.x, enemy.y - hit.y) <= bullet.splashRadius + enemy.r) {
+                damageEnemy(enemy, bullet.splashDamage, hit.x, hit.y);
+              }
+            }
+            addBurst(bullet.x, bullet.y, 14, '#ffb266');
+            addShake(2, 0.08);
+            Sfx.fireShot();
+          }
+          if (bullet.pierce > 0) {
+            bullet.pierce -= 1;
+            if (!bullet.hitEnemies) bullet.hitEnemies = new Set();
+            bullet.hitEnemies.add(hit);
+          } else {
+            bullets.splice(i, 1);
+          }
         }
       } else {
         const distance = Math.hypot(player.x - bullet.x, player.y - bullet.y);
@@ -1685,7 +1997,7 @@
 
       if (coin.pickupDelay <= 0 && distance < 10) {
         coin.collected = true;
-        run.coins += coin.value;
+        addCoins(coin.value);
         addParticle(coin.x, coin.y, 0, 0, 0.2, '#ffe19a', 3);
         Sfx.coin();
       }
@@ -1700,13 +2012,6 @@
       number.life -= dt;
     }
     damageNumbers = damageNumbers.filter((number) => number.life > 0);
-  }
-
-  function handleInteract() {
-    const room = currentRoom();
-    if (!room || room.type !== 'chest' || run.chestOpened) return;
-    const distance = Math.hypot(run.player.x - ROOM_CENTER.x, run.player.y - ROOM_CENTER.y);
-    if (distance < 40) openChest();
   }
 
   // ---------------------------------------------------------------------------
@@ -1797,7 +2102,7 @@
         moveX /= length;
         moveY /= length;
         const slowFactor = player.slowTimer > 0 ? 0.64 : 1;
-        const speed = PLAYER_SPEED * (player.speedBoostTimer > 0 ? 1.3 : 1) * slowFactor;
+        const speed = PLAYER_SPEED * speedMultWithMeta() * (player.speedBoostTimer > 0 ? 1.3 : 1) * slowFactor;
         player.x += moveX * speed * dt;
         player.y += moveY * speed * dt;
       }
@@ -1831,16 +2136,10 @@
 
     if (input.skill) {
       input.skill = false;
-      tryUseSkill();
+      if (!tryOpenChestNearby()) tryUseSkill();
     }
 
-    if (input.interact) {
-      input.interact = false;
-      handleInteract();
-      if (state !== ST.PLAYING) return;
-    }
-
-    // The rest room opens its blessing choice shortly after entry.
+    // After opening the settlement chest, open the bonus choice shortly after.
     if (run.pendingUpgradeTimer > 0) {
       run.pendingUpgradeTimer -= dt;
       if (run.pendingUpgradeTimer <= 0) {
@@ -1895,15 +2194,8 @@
       }
     }
 
-    if (currentRoom().type === 'combat' && !run.portalActive && enemies.length === 0) {
-      run.waveActive = false;
-      if (run.hp < run.maxHp) {
-        run.hp += 1;
-        addDamageNumber(player.x, player.y - 20, '清场 +1', '#7dffa6');
-        addBurst(player.x, player.y, 10, '#7dffa6');
-        Sfx.heal();
-      }
-      activatePortal(0.45, { announce: true });
+    if (room.type === 'combat' && !run.chestSpawned && enemies.length === 0) {
+      spawnSettlementChest();
     }
 
     if (run.portalActive && run.portalGrace <= 0 && run.pendingUpgradeTimer <= 0) {
@@ -2607,7 +2899,7 @@
     if (!opened) {
       const distance = Math.hypot(run.player.x - centerX, run.player.y - centerY);
       if (distance < 40) {
-        drawText('E 打开宝箱', centerX, centerY - 38 + Math.sin(run.time * 4) * 1.5, {
+        drawText('E 打开结算宝箱', centerX, centerY - 38 + Math.sin(run.time * 4) * 1.5, {
           size: 11,
           weight: '700',
           align: 'center',
@@ -2731,24 +3023,31 @@
     const bob = isBat
       ? Math.sin(enemy.anim * 9 + enemy.seed) * 2.2
       : -Math.abs(Math.sin(enemy.anim * 5 + enemy.seed)) * 2.2;
+    const artScale = enemy.artScale || 1;
     const footY = enemy.y + (isBat ? 12 : 8) + bob;
 
-    drawShadow(enemy.x, enemy.y + (isBat ? 10 : 8), isBat ? 5.5 : 7, isBat ? 2 : 2.7, isBat ? 0.32 : 0.42);
-    drawArtAt(key, enemy.x, footY, 1, flipX);
+    drawShadow(
+      enemy.x,
+      enemy.y + (isBat ? 10 : 8),
+      (isBat ? 5.5 : 7) * artScale,
+      (isBat ? 2 : 2.7) * artScale,
+      isBat ? 0.32 : 0.42
+    );
+    drawArtAt(key, enemy.x, footY, artScale, flipX);
     if (isCaster && enemy.castTime > 0) {
-      drawArtTintAt(key, enemy.x, footY, 1, castColor, 0.2 + 0.1 * Math.sin(run.time * 22), flipX);
+      drawArtTintAt(key, enemy.x, footY, artScale, castColor, 0.2 + 0.1 * Math.sin(run.time * 22), flipX);
     }
     if (enemy.flash > 0) {
-      drawArtTintAt(key, enemy.x, footY, 1, '#ffffff', Math.min(0.85, enemy.flash * 4.5), flipX);
+      drawArtTintAt(key, enemy.x, footY, artScale, '#ffffff', Math.min(0.85, enemy.flash * 4.5), flipX);
     }
     if (isCaster && enemy.castTime > 0) {
-      drawText('!', enemy.x, enemy.y - 30, { size: 16, weight: '900', align: 'center', color: castColor });
+      drawText('!', enemy.x, enemy.y - 30 * artScale, { size: 16, weight: '900', align: 'center', color: castColor });
     }
 
     if (enemy.hp < enemy.maxHp) {
-      const width = 20;
+      const width = Math.round(20 * artScale);
       const x = Math.round(enemy.x - width / 2);
-      const y = Math.round(enemy.y - (isBat ? 25 : 19));
+      const y = Math.round(enemy.y - (isBat ? 25 : 19) * artScale);
       ctx.save();
       ctx.fillStyle = 'rgba(7, 5, 14, 0.9)';
       ctx.fillRect(x - 2, y - 2, width + 4, 6);
@@ -2757,6 +3056,15 @@
       ctx.fillStyle = '#ff6b8a';
       ctx.fillRect(x, y, Math.max(1, Math.round(width * clamp(enemy.hp / enemy.maxHp, 0, 1))), 2);
       ctx.restore();
+    }
+
+    if (enemy.elite) {
+      drawText('精英', enemy.x, enemy.y - 37 * artScale, {
+        size: 9,
+        weight: '800',
+        align: 'center',
+        color: '#ffe08a',
+      });
     }
   }
 
@@ -2933,7 +3241,7 @@
     const room = currentRoom();
     if (room.type === 'rest') drawRestAltar();
     if (run.portalActive) drawPortal();
-    if (room.type === 'chest') drawChest();
+    if (run.chestSpawned) drawChest();
     drawCoins();
     drawHazards();
 
@@ -3082,7 +3390,7 @@
 
     // Weapon information (bottom-left) with a real pixel icon box.
     const weapon = WEAPONS[run.weapons[run.weaponIndex]];
-    const weaponKey = { staff: 'weapon_green_magic_staff', scatter: 'weapon_baton_with_spikes' }[weapon.id];
+    const weaponKey = WEAPON_ICONS[weapon.id];
     ctx.fillStyle = '#09060f';
     ctx.fillRect(10, 314, 32, 36);
     ctx.fillStyle = '#1c1430';
@@ -3302,7 +3610,6 @@
     input.keys.clear();
     input.mouse.down = false;
     input.dashBuffer = 0;
-    input.interact = false;
     input.skill = false;
   }
 
@@ -3339,6 +3646,9 @@
       } else if (state === ST.PAUSED) {
         event.preventDefault();
         resumeGame();
+      } else if (state === ST.TALENT) {
+        event.preventDefault();
+        closeTalentScreen();
       }
       return;
     }
@@ -3414,6 +3724,13 @@
       Sfx.click();
       startRun();
     });
+    ui.talentTitle.addEventListener('click', () => {
+      openTalentScreen();
+    });
+    ui.talentHp.addEventListener('click', () => buyTalentRank('hp'));
+    ui.talentSpeed.addEventListener('click', () => buyTalentRank('speed'));
+    ui.buyPoint.addEventListener('click', buyTalentPoint);
+    ui.talentClose.addEventListener('click', closeTalentScreen);
     ui.muteTitle.addEventListener('click', toggleMute);
     ui.mutePause.addEventListener('click', toggleMute);
     ui.resume.addEventListener('click', resumeGame);
@@ -3447,6 +3764,7 @@
       roomTitle: run ? ROOMS[run.roomIndex].title : null,
       hp: run ? run.hp : null,
       maxHp: run ? run.maxHp : null,
+      speedMult: speedMultWithMeta(),
       roomCount: ROOMS.length,
       theme: run ? currentRoom().theme : null,
       player: run ? {
@@ -3474,6 +3792,8 @@
         castMax: enemy.castMax || 0,
         shootTimer: enemy.shootTimer || 0,
         stormTimer: enemy.stormTimer || 0,
+        elite: Boolean(enemy.elite),
+        artScale: enemy.artScale || 1,
       })),
       hazards: hazards.map((hazard) => ({
         x: Math.round(hazard.x),
@@ -3496,17 +3816,31 @@
       weapons: run ? run.weapons.slice() : [],
       weaponIndex: run ? run.weaponIndex : 0,
       upgrades: run ? run.upgrades.slice() : [],
+      chestSpawned: run ? run.chestSpawned : false,
       chestOpened: run ? run.chestOpened : false,
+      chestLoot: run ? run.chestLoot : null,
+      roomCleared: run ? run.roomCleared : false,
       pendingUpgradeTimer: run ? run.pendingUpgradeTimer : 0,
       upgradeOptions: run ? run.upgradeOptions.map((upgrade) => upgrade.id) : [],
       upgradePool: UPGRADES.map((upgrade) => upgrade.id),
       coins: run ? run.coins : 0,
+      coinDrops: coins.filter((coin) => !coin.collected).map((coin) => ({
+        x: Math.round(coin.x),
+        y: Math.round(coin.y),
+        value: coin.value,
+      })),
       kills: run ? run.kills : 0,
       time: run ? run.time : 0,
       damageTaken: run ? run.damageTaken : 0,
       leechHits: run ? run.leechHits : 0,
       bestTimeMs: settings.bestTimeMs,
       muted: settings.muted,
+      meta: {
+        coins: meta.coins,
+        points: meta.points,
+        hpRanks: meta.hpRanks,
+        speedRanks: meta.speedRanks,
+      },
       banner: banner.life > 0 ? banner.title : '',
       visibleScreen: Object.entries(screens).find(([, screen]) => !screen.classList.contains('hidden'))?.[0] || null,
     };
@@ -3533,7 +3867,25 @@
         run.player.y = PORTAL.y + 16;
       },
       openChest: () => {
-        if (run && currentRoom().type === 'chest' && !run.chestOpened) openChest();
+        if (run && run.chestSpawned && !run.chestOpened) openChest();
+      },
+      addCoins: (amount) => addCoins(amount),
+      setMeta: (patch = {}) => {
+        if (!patch || typeof patch !== 'object') return;
+        if (Number.isFinite(Number(patch.coins))) meta.coins = Math.max(0, Math.floor(Number(patch.coins)));
+        if (Number.isFinite(Number(patch.points))) meta.points = Math.max(0, Math.floor(Number(patch.points)));
+        if (Number.isFinite(Number(patch.hpRanks))) meta.hpRanks = clamp(Math.floor(Number(patch.hpRanks)), 0, TALENT.maxRank);
+        if (Number.isFinite(Number(patch.speedRanks))) meta.speedRanks = clamp(Math.floor(Number(patch.speedRanks)), 0, TALENT.maxRank);
+        if (run) {
+          const nextMax = maxHpWithMeta();
+          if (run.maxHp !== nextMax) {
+            run.maxHp = nextMax;
+            run.hp = Math.min(run.maxHp, run.hp);
+          }
+        }
+        saveMeta();
+        updateTalentScreen();
+        updateMetaLine();
       },
       chooseUpgrade: (id) => chooseUpgrade(id),
       grantUpgrade: (id) => {
@@ -3563,10 +3915,22 @@
       setInvuln: (seconds) => {
         if (run) run.player.invuln = Math.max(0, seconds);
       },
-      spawnEnemy: (type, x = 320, y = 150) => {
+      spawnEnemy: (type, x = 320, y = 150, elite = false) => {
         if (!run) return false;
-        spawnEnemy(type, x, y);
+        spawnEnemy(type, x, y, elite);
         return true;
+      },
+      castFirstCaster: (eliteOnly = false, type = '') => {
+        if (!run) return null;
+        const enemy = enemies.find((candidate) => !candidate.dead
+          && (candidate.type === 'fireImp' || candidate.type === 'iceMage')
+          && (!eliteOnly || candidate.elite)
+          && (!type || candidate.type === type));
+        if (!enemy) return null;
+        const before = bullets.filter((bullet) => bullet.team === 'enemy').length;
+        castEnemySpell(enemy);
+        const after = bullets.filter((bullet) => bullet.team === 'enemy').length;
+        return { type: enemy.type, elite: Boolean(enemy.elite), created: after - before };
       },
       useSkill: () => tryUseSkill(),
       setSkillCooldown: (seconds) => {
@@ -3684,6 +4048,7 @@
     updateBestLine();
     ui.start.disabled = false;
     ui.start.textContent = '开始试炼';
+    ui.talentTitle.disabled = false;
     prepareTitleScene();
     window.requestAnimationFrame(frame);
   }
@@ -3697,6 +4062,7 @@
 
   function init() {
     loadSettings();
+    loadMeta();
     Sfx.setMuted(settings.muted);
     updateMuteLabels();
     updateBestLine();
