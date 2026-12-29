@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="微光地牢 v0.6：精英三关、结算宝箱与大厅天赋。新增精英火灵与精英冰灵、宝箱武器与金币、每关加成选择，以及可持久化的大厅天赋。零构建、纯 Canvas 的像素风俯视角动作小游戏，桌面键鼠，打开网页即玩。">
+  <meta name="description" content="微光地牢 v0.7：近战剑与永久攻速天赋。新增试炼长剑、霜刃近战斩击、攻击速度/技能冷却/金币获取大厅天赋，以及三关元素试炼与结算宝箱。零构建、纯 Canvas 的像素风俯视角动作小游戏，桌面键鼠，打开网页即玩。">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="微光地牢 · 精英三关与大厅天赋 v0.6">
-  <meta property="og:description" content="精英怪、宝箱武器、金币与天赋点。挑战精英火灵、精英冰灵与深渊看守，在每关结束后选择加成，并在大厅用金币强化生命与移速。">
+  <meta property="og:title" content="微光地牢 · 近战剑与攻速天赋 v0.7">
+  <meta property="og:description" content="拔剑近身斩击，击落弹幕；用金币兑换攻速、技能冷却与金币获取天赋，再向精英与深渊看守发起挑战。">
   <meta property="og:url" content="https://kirto-asuna.github.io/weiguang-dungeon/">
   <meta property="og:image" content="https://kirto-asuna.github.io/weiguang-dungeon/screenshots/01-title.png">
   <meta name="twitter:card" content="summary_large_image">
-  <title>微光地牢 · 精英三关与大厅天赋 v0.6</title>
+  <title>微光地牢 · 近战剑与攻速天赋 v0.7</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230b0914'/%3E%3Crect x='4' y='4' width='8' height='8' fill='%23f0c76a'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%238af7ff'/%3E%3C/svg%3E">
   <link rel="preload" as="image" href="assets/tilemap_packed.png">
   <link rel="preload" as="image" href="assets/title-bg.png">
@@ -25,13 +25,13 @@
       <div id="ui">
         <section id="screen-title" class="overlay">
           <div class="panel title-panel">
-            <div class="eyebrow">三关元素试炼 · v0.6</div>
+            <div class="eyebrow">三关元素试炼 · v0.7</div>
             <h1><span class="accent">微光</span>地牢</h1>
-            <p class="tagline">带着宝箱里的新武器，越过精英与风暴。</p>
+            <p class="tagline">以剑与星辉，越过精英与元素试炼。</p>
             <div class="control-grid" aria-label="操作说明">
               <span><kbd>WASD</kbd> 移动</span>
               <span><kbd>鼠标</kbd> 瞄准</span>
-              <span><kbd>左键</kbd> 施法</span>
+              <span><kbd>左键</kbd> 攻击</span>
               <span><kbd>E</kbd> 星辉新星</span>
               <span><kbd>空格</kbd> 冲刺</span>
               <span><kbd>Q</kbd> 换武器</span>
@@ -84,6 +84,27 @@
                   <div class="talent-desc">移动速度 +2% · 每级</div>
                 </div>
                 <button id="btn-talent-speed" class="btn talent-btn" type="button">升级</button>
+              </div>
+              <div class="talent-row">
+                <div>
+                  <div class="talent-name">疾速连击 <span id="talent-attack-rank">0 / 2</span></div>
+                  <div class="talent-desc">攻击速度 +4% · 每级</div>
+                </div>
+                <button id="btn-talent-attack" class="btn talent-btn" type="button">升级</button>
+              </div>
+              <div class="talent-row">
+                <div>
+                  <div class="talent-name">星辉专注 <span id="talent-skill-rank">0 / 2</span></div>
+                  <div class="talent-desc">技能冷却 -5% · 每级</div>
+                </div>
+                <button id="btn-talent-skill" class="btn talent-btn" type="button">升级</button>
+              </div>
+              <div class="talent-row">
+                <div>
+                  <div class="talent-name">寻宝直觉 <span id="talent-wealth-rank">0 / 2</span></div>
+                  <div class="talent-desc">金币获取 +6% · 每级</div>
+                </div>
+                <button id="btn-talent-wealth" class="btn talent-btn" type="button">升级</button>
               </div>
             </div>
             <div class="talent-actions">

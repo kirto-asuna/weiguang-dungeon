@@ -16,7 +16,18 @@
     maxRank: 2,
     hpPerRank: 1,
     speedPerRank: 0.02,
+    attackSpeedPerRank: 0.04,
+    skillCooldownPerRank: 0.05,
+    coinGainPerRank: 0.06,
   });
+
+  const TALENT_DEFS = [
+    { kind: 'hp', key: 'hpRanks', name: '生命强化', desc: '生命上限 +1 · 每级', announce: '生命强化提升' },
+    { kind: 'speed', key: 'speedRanks', name: '轻灵步伐', desc: '移动速度 +2% · 每级', announce: '轻灵步伐提升' },
+    { kind: 'attack', key: 'attackRanks', name: '疾速连击', desc: '攻击速度 +4% · 每级', announce: '疾速连击提升' },
+    { kind: 'skill', key: 'skillRanks', name: '星辉专注', desc: '技能冷却 -5% · 每级', announce: '星辉专注提升' },
+    { kind: 'wealth', key: 'wealthRanks', name: '寻宝直觉', desc: '金币获取 +6% · 每级', announce: '寻宝直觉提升' },
+  ];
 
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
@@ -97,8 +108,14 @@
     talentPoints: document.getElementById('talent-points'),
     talentHpRank: document.getElementById('talent-hp-rank'),
     talentSpeedRank: document.getElementById('talent-speed-rank'),
+    talentAttackRank: document.getElementById('talent-attack-rank'),
+    talentSkillRank: document.getElementById('talent-skill-rank'),
+    talentWealthRank: document.getElementById('talent-wealth-rank'),
     talentHp: document.getElementById('btn-talent-hp'),
     talentSpeed: document.getElementById('btn-talent-speed'),
+    talentAttack: document.getElementById('btn-talent-attack'),
+    talentSkill: document.getElementById('btn-talent-skill'),
+    talentWealth: document.getElementById('btn-talent-wealth'),
     buyPoint: document.getElementById('btn-buy-point'),
     talentClose: document.getElementById('btn-talent-close'),
   };
@@ -256,17 +273,28 @@
     frost: {
       id: 'frost',
       name: '霜刃',
-      tag: '穿透冰刃',
-      cooldown: 0.3,
-      damage: 11,
-      speed: 480,
-      pellets: 1,
-      spread: 0,
-      life: 0.7,
-      size: 4,
+      tag: '近战快斩',
+      cooldown: 0.34,
+      damage: 17,
       color: '#8fe9ff',
-      sound: 'shootFrost',
-      pierce: 2,
+      sound: 'slashFrost',
+      melee: true,
+      range: 52,
+      arc: 2.05,
+      slashDuration: 0.2,
+    },
+    sword: {
+      id: 'sword',
+      name: '试炼长剑',
+      tag: '近战重斩',
+      cooldown: 0.46,
+      damage: 24,
+      color: '#ffe08a',
+      sound: 'slashSword',
+      melee: true,
+      range: 60,
+      arc: 1.75,
+      slashDuration: 0.24,
     },
   };
 
@@ -276,6 +304,7 @@
     scatter: 'weapon_baton_with_spikes',
     pyro: 'weapon_red_magic_staff',
     frost: 'weapon_regular_sword',
+    sword: 'weapon_golden_sword',
   };
 
   const UPGRADES = [
@@ -457,6 +486,14 @@
         tone(1250, 0.07, 'triangle', 0.024, 700);
         noise(0.06, 0.018, 3000);
       },
+      slashSword() {
+        noise(0.1, 0.05, 2400);
+        tone(420, 0.09, 'triangle', 0.03, 160);
+      },
+      slashFrost() {
+        noise(0.08, 0.035, 3200);
+        tone(960, 0.1, 'sine', 0.028, 340);
+      },
       talent() {
         motif([67, 72, 76, 79], 'triangle', 0.035, 0.08);
       },
@@ -550,7 +587,7 @@
   // Runtime state
   // ---------------------------------------------------------------------------
   const settings = { muted: false, bestTimeMs: null };
-  const meta = { coins: 0, points: 0, hpRanks: 0, speedRanks: 0 };
+  const meta = { coins: 0, points: 0, hpRanks: 0, speedRanks: 0, attackRanks: 0, skillRanks: 0, wealthRanks: 0 };
   const debugEnabled = new URLSearchParams(window.location.search).has('debug');
 
   let sheetReady = false;
@@ -621,8 +658,9 @@
       if (!parsed || typeof parsed !== 'object') return;
       meta.coins = Math.max(0, Math.floor(Number(parsed.coins) || 0));
       meta.points = Math.max(0, Math.floor(Number(parsed.points) || 0));
-      meta.hpRanks = clamp(Math.floor(Number(parsed.hpRanks) || 0), 0, TALENT.maxRank);
-      meta.speedRanks = clamp(Math.floor(Number(parsed.speedRanks) || 0), 0, TALENT.maxRank);
+      for (const def of TALENT_DEFS) {
+        meta[def.key] = clamp(Math.floor(Number(parsed[def.key]) || 0), 0, TALENT.maxRank);
+      }
     } catch (err) {
       // Ignore storage failures.
     }
@@ -644,12 +682,26 @@
     return 1 + meta.speedRanks * TALENT.speedPerRank;
   }
 
+  function attackSpeedMultWithMeta() {
+    return 1 + meta.attackRanks * TALENT.attackSpeedPerRank;
+  }
+
+  function skillCooldownWithMeta() {
+    return SKILL.cooldown * (1 - meta.skillRanks * TALENT.skillCooldownPerRank);
+  }
+
+  function coinGainMultWithMeta() {
+    return 1 + meta.wealthRanks * TALENT.coinGainPerRank;
+  }
+
   function addCoins(amount) {
-    const value = Math.max(0, Math.floor(Number(amount) || 0));
-    if (!run || value === 0) return;
+    const base = Math.max(0, Math.floor(Number(amount) || 0));
+    const value = Math.floor(base * coinGainMultWithMeta());
+    if (!run || value === 0) return 0;
     run.coins += value;
     meta.coins += value;
     saveMeta();
+    return value;
   }
 
   function updateMetaLine() {
@@ -660,13 +712,20 @@
     if (!ui.talentCoins) return;
     ui.talentCoins.textContent = String(meta.coins);
     ui.talentPoints.textContent = String(meta.points);
-    ui.talentHpRank.textContent = `${meta.hpRanks} / ${TALENT.maxRank}`;
-    ui.talentSpeedRank.textContent = `${meta.speedRanks} / ${TALENT.maxRank}`;
 
-    ui.talentHp.disabled = meta.points <= 0 || meta.hpRanks >= TALENT.maxRank;
-    ui.talentHp.textContent = meta.hpRanks >= TALENT.maxRank ? '已满级' : '升级';
-    ui.talentSpeed.disabled = meta.points <= 0 || meta.speedRanks >= TALENT.maxRank;
-    ui.talentSpeed.textContent = meta.speedRanks >= TALENT.maxRank ? '已满级' : '升级';
+    const rows = [
+      [ui.talentHpRank, ui.talentHp, 'hpRanks'],
+      [ui.talentSpeedRank, ui.talentSpeed, 'speedRanks'],
+      [ui.talentAttackRank, ui.talentAttack, 'attackRanks'],
+      [ui.talentSkillRank, ui.talentSkill, 'skillRanks'],
+      [ui.talentWealthRank, ui.talentWealth, 'wealthRanks'],
+    ];
+    for (const [rankEl, buttonEl, key] of rows) {
+      const rank = meta[key];
+      rankEl.textContent = `${rank} / ${TALENT.maxRank}`;
+      buttonEl.disabled = meta.points <= 0 || rank >= TALENT.maxRank;
+      buttonEl.textContent = rank >= TALENT.maxRank ? '已满级' : '升级';
+    }
 
     ui.buyPoint.disabled = meta.coins < TALENT.pointCost;
     ui.buyPoint.textContent = `兑换天赋点（${TALENT.pointCost} 金币）`;
@@ -704,16 +763,16 @@
 
   function buyTalentRank(kind) {
     if (state !== ST.TALENT) return;
-    const key = kind === 'speed' ? 'speedRanks' : 'hpRanks';
-    if (meta.points <= 0 || meta[key] >= TALENT.maxRank) return;
+    const def = TALENT_DEFS.find((item) => item.kind === kind);
+    if (!def) return;
+    if (meta.points <= 0 || meta[def.key] >= TALENT.maxRank) return;
     meta.points -= 1;
-    meta[key] += 1;
+    meta[def.key] += 1;
     saveMeta();
     Sfx.talent();
     updateTalentScreen();
     updateMetaLine();
-    if (kind === 'speed') announce('轻灵步伐提升');
-    else announce('生命强化提升');
+    announce(def.announce);
   }
 
   function updateMuteLabels() {
@@ -806,6 +865,12 @@
       burnTimer: 0,
       slowTimer: 0,
       novaTimer: 0,
+      slashTime: 0,
+      slashDuration: 0.2,
+      slashAngle: 0,
+      slashRange: 0,
+      slashArc: 0,
+      slashColor: '#ffffff',
       anim: 0,
       walking: false,
       trail: [],
@@ -818,7 +883,7 @@
       roomIndex: 0,
       hp: maxHp,
       maxHp,
-      weapons: ['staff'],
+      weapons: ['staff', 'sword'],
       weaponIndex: 0,
       upgrades: [],
       stats: { damageMult: 1, cooldownMult: 1, dashCdMult: 1 },
@@ -863,6 +928,12 @@
     player.burnTimer = 0;
     player.slowTimer = 0;
     player.novaTimer = 0;
+    player.slashTime = 0;
+    player.slashDuration = 0.2;
+    player.slashAngle = 0;
+    player.slashRange = 0;
+    player.slashArc = 0;
+    player.slashColor = '#ffffff';
     player.anim = 0;
     player.walking = false;
     player.trail = [];
@@ -1356,7 +1427,7 @@
       }
     }
     coins = [];
-    addCoins(rewardCoins + looseCoins);
+    let totalCoins = addCoins(rewardCoins + looseCoins) || 0;
 
     const remaining = CHEST_WEAPONS.filter((id) => !run.weapons.includes(id));
     let weapon = null;
@@ -1366,14 +1437,13 @@
       run.weaponIndex = run.weapons.length - 1;
       run.player.fireCd = 0;
     } else {
-      addCoins(15);
+      totalCoins += addCoins(15) || 0;
     }
-    run.chestLoot = { coins: rewardCoins + looseCoins, weaponId: weapon ? weapon.id : null };
+    run.chestLoot = { coins: totalCoins, weaponId: weapon ? weapon.id : null };
 
     Sfx.chest();
     addBurst(ROOM_CENTER.x, ROOM_CENTER.y, 18, '#ffd66b');
     addBurst(ROOM_CENTER.x, ROOM_CENTER.y, 10, '#8af7ff');
-    const totalCoins = rewardCoins + looseCoins + (weapon ? 0 : 15);
     if (weapon) {
       showBanner(`获得武器 · ${weapon.name}`, `${weapon.tag} · 金币 +${totalCoins}`, 2.2);
       announce(`获得武器 ${weapon.name}，金币加 ${totalCoins}，即将选择关卡加成`);
@@ -1392,12 +1462,75 @@
     Sfx.click();
   }
 
+  function performMeleeAttack(weapon, base) {
+    const player = run.player;
+    player.slashTime = weapon.slashDuration;
+    player.slashDuration = weapon.slashDuration;
+    player.slashAngle = base;
+    player.slashRange = weapon.range;
+    player.slashArc = weapon.arc;
+    player.slashColor = weapon.color;
+
+    const cosLimit = Math.cos(weapon.arc / 2);
+    let connected = 0;
+
+    for (const enemy of enemies.slice()) {
+      if (enemy.dead) continue;
+      const dx = enemy.x - player.x;
+      const dy = enemy.y - player.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist > weapon.range + enemy.r) continue;
+      if ((dx * player.aimX + dy * player.aimY) / dist < cosLimit) continue;
+      damageEnemy(enemy, weapon.damage * run.stats.damageMult, player.x, player.y);
+      addBurst(enemy.x, enemy.y, 4, weapon.color);
+      connected += 1;
+    }
+
+    // A sword swing also cuts down enemy projectiles inside the arc.
+    for (const bullet of bullets) {
+      if (bullet.team !== 'enemy') continue;
+      const dx = bullet.x - player.x;
+      const dy = bullet.y - player.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist > weapon.range + 8) continue;
+      if ((dx * player.aimX + dy * player.aimY) / dist < cosLimit) continue;
+      bullet.life = 0;
+      addBurst(bullet.x, bullet.y, 3, weapon.color);
+    }
+
+    for (let i = 0; i < 5; i += 1) {
+      const angle = base + (Math.random() - 0.5) * weapon.arc * 0.7;
+      const speed = 55 + Math.random() * 55;
+      addParticle(
+        player.x + Math.cos(angle) * weapon.range * 0.62,
+        player.y + Math.sin(angle) * weapon.range * 0.62,
+        Math.cos(angle) * speed,
+        Math.sin(angle) * speed,
+        0.12 + Math.random() * 0.08,
+        weapon.color,
+        2
+      );
+    }
+
+    if (connected > 0) addShake(2, 0.05);
+    if (weapon.sound === 'slashFrost') Sfx.slashFrost();
+    else Sfx.slashSword();
+  }
+
   function fireWeapon() {
     const player = run.player;
     const weapon = WEAPONS[run.weapons[run.weaponIndex]];
-    player.fireCd = Math.max(0.05, weapon.cooldown * run.stats.cooldownMult);
+    player.fireCd = Math.max(
+      0.05,
+      (weapon.cooldown * run.stats.cooldownMult) / attackSpeedMultWithMeta()
+    );
 
     const base = Math.atan2(player.aimY, player.aimX);
+    if (weapon.melee) {
+      performMeleeAttack(weapon, base);
+      return;
+    }
+
     const count = weapon.pellets;
     for (let i = 0; i < count; i += 1) {
       let angle = base;
@@ -1438,7 +1571,6 @@
 
     if (weapon.sound === 'shootScatter') Sfx.shootScatter();
     else if (weapon.sound === 'shootPyro') Sfx.shootPyro();
-    else if (weapon.sound === 'shootFrost') Sfx.shootFrost();
     else Sfx.shootStaff();
   }
 
@@ -1488,7 +1620,7 @@
     const player = run.player;
     if (player.skillCd > 0) return false;
 
-    player.skillCd = SKILL.cooldown;
+    player.skillCd = skillCooldownWithMeta();
     player.novaTimer = SKILL.duration;
     player.invuln = Math.max(player.invuln, SKILL.invuln);
     player.flash = Math.max(player.flash, 0.08);
@@ -1994,6 +2126,21 @@
 
       coin.x += coin.vx * dt;
       coin.y += coin.vy * dt;
+      // Keep dropped coins inside the reachable floor instead of letting them bounce into walls.
+      if (coin.x < PLAY.left + 4) {
+        coin.x = PLAY.left + 4;
+        coin.vx = Math.abs(coin.vx) * 0.55;
+      } else if (coin.x > PLAY.right - 4) {
+        coin.x = PLAY.right - 4;
+        coin.vx = -Math.abs(coin.vx) * 0.55;
+      }
+      if (coin.y < PLAY.top + 4) {
+        coin.y = PLAY.top + 4;
+        coin.vy = Math.abs(coin.vy) * 0.55;
+      } else if (coin.y > PLAY.bottom - 4) {
+        coin.y = PLAY.bottom - 4;
+        coin.vy = -Math.abs(coin.vy) * 0.55;
+      }
 
       if (coin.pickupDelay <= 0 && distance < 10) {
         coin.collected = true;
@@ -2030,6 +2177,7 @@
     player.speedBoostTimer = Math.max(0, player.speedBoostTimer - dt);
     player.skillCd = Math.max(0, player.skillCd - dt);
     player.novaTimer = Math.max(0, player.novaTimer - dt);
+    player.slashTime = Math.max(0, player.slashTime - dt);
     player.slowTimer = Math.max(0, player.slowTimer - dt);
     if (player.burnTimer > 0) {
       player.burnTimer = Math.max(0, player.burnTimer - dt);
@@ -3143,6 +3291,43 @@
     ctx.restore();
   }
 
+  function drawPlayerSlash() {
+    const player = run.player;
+    if (!player || player.slashTime <= 0 || !player.slashRange) return;
+    const progress = clamp(1 - player.slashTime / player.slashDuration, 0, 1);
+    const fade = 1 - progress;
+    const half = player.slashArc / 2;
+    const radius = player.slashRange * (0.84 + 0.16 * progress);
+    const reveal = clamp(0.5 + progress * 2.4, 0, 1);
+    const arcStart = player.slashAngle - half;
+    const arcEnd = arcStart + player.slashArc * reveal;
+
+    ctx.save();
+    ctx.lineCap = 'butt';
+    ctx.globalAlpha = fade * 0.72;
+    ctx.strokeStyle = player.slashColor;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, radius, arcStart, arcEnd);
+    ctx.stroke();
+
+    ctx.globalAlpha = fade * 0.95;
+    ctx.strokeStyle = '#fff8dd';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, radius - 2, arcStart + 0.05, arcEnd - 0.03);
+    ctx.stroke();
+
+    const tipX = Math.round(player.x + Math.cos(arcEnd) * radius);
+    const tipY = Math.round(player.y + Math.sin(arcEnd) * radius);
+    ctx.fillStyle = '#fff3bd';
+    ctx.fillRect(tipX - 2, tipY - 2, 4, 4);
+    ctx.fillStyle = player.slashColor;
+    ctx.fillRect(tipX - 4, tipY - 1, 2, 2);
+    ctx.fillRect(tipX + 2, tipY - 1, 2, 2);
+    ctx.restore();
+  }
+
   function drawBullets() {
     for (const bullet of bullets) {
       const isPlayer = bullet.team === 'player';
@@ -3258,6 +3443,7 @@
     actors.sort((a, b) => a.y - b.y);
     for (const actor of actors) actor.draw();
 
+    drawPlayerSlash();
     drawSkillNova();
     drawBullets();
     drawParticles();
@@ -3434,7 +3620,7 @@
       shadow: false,
     });
     if (!skillReady) {
-      const charge = clamp(1 - run.player.skillCd / SKILL.cooldown, 0, 1);
+      const charge = clamp(1 - run.player.skillCd / skillCooldownWithMeta(), 0, 1);
       ctx.fillStyle = '#241a3a';
       ctx.fillRect(skillX + 4, skillY + 30, 24, 3);
       ctx.fillStyle = '#8af7ff';
@@ -3729,6 +3915,9 @@
     });
     ui.talentHp.addEventListener('click', () => buyTalentRank('hp'));
     ui.talentSpeed.addEventListener('click', () => buyTalentRank('speed'));
+    ui.talentAttack.addEventListener('click', () => buyTalentRank('attack'));
+    ui.talentSkill.addEventListener('click', () => buyTalentRank('skill'));
+    ui.talentWealth.addEventListener('click', () => buyTalentRank('wealth'));
     ui.buyPoint.addEventListener('click', buyTalentPoint);
     ui.talentClose.addEventListener('click', closeTalentScreen);
     ui.muteTitle.addEventListener('click', toggleMute);
@@ -3765,6 +3954,8 @@
       hp: run ? run.hp : null,
       maxHp: run ? run.maxHp : null,
       speedMult: speedMultWithMeta(),
+      attackSpeedMult: attackSpeedMultWithMeta(),
+      coinGainMult: coinGainMultWithMeta(),
       roomCount: ROOMS.length,
       theme: run ? currentRoom().theme : null,
       player: run ? {
@@ -3777,6 +3968,10 @@
         burnTimer: run.player.burnTimer,
         slowTimer: run.player.slowTimer,
         novaTimer: run.player.novaTimer,
+        slashTime: run.player.slashTime,
+        slashAngle: run.player.slashAngle,
+        slashRange: run.player.slashRange,
+        slashArc: run.player.slashArc,
       } : null,
       enemies: enemies.filter((enemy) => !enemy.dead).map((enemy) => ({
         type: enemy.type,
@@ -3803,8 +3998,16 @@
         maxLife: hazard.maxLife,
         element: hazard.element,
       })),
-      skill: { name: SKILL.name, cooldown: SKILL.cooldown, radius: SKILL.radius, damage: SKILL.damage },
+      skill: {
+        name: SKILL.name,
+        cooldown: SKILL.cooldown,
+        cooldownEffective: skillCooldownWithMeta(),
+        radius: SKILL.radius,
+        damage: SKILL.damage,
+      },
       bullets: bullets.length,
+      playerBullets: bullets.filter((bullet) => bullet.team === 'player').length,
+      enemyBullets: bullets.filter((bullet) => bullet.team === 'enemy').length,
       mouse: { x: Math.round(input.mouse.x), y: Math.round(input.mouse.y), inside: input.mouse.inside, down: input.mouse.down },
       fireCd: run ? run.player.fireCd : 0,
       portalActive: run ? run.portalActive : false,
@@ -3840,6 +4043,9 @@
         points: meta.points,
         hpRanks: meta.hpRanks,
         speedRanks: meta.speedRanks,
+        attackRanks: meta.attackRanks,
+        skillRanks: meta.skillRanks,
+        wealthRanks: meta.wealthRanks,
       },
       banner: banner.life > 0 ? banner.title : '',
       visibleScreen: Object.entries(screens).find(([, screen]) => !screen.classList.contains('hidden'))?.[0] || null,
@@ -3874,8 +4080,11 @@
         if (!patch || typeof patch !== 'object') return;
         if (Number.isFinite(Number(patch.coins))) meta.coins = Math.max(0, Math.floor(Number(patch.coins)));
         if (Number.isFinite(Number(patch.points))) meta.points = Math.max(0, Math.floor(Number(patch.points)));
-        if (Number.isFinite(Number(patch.hpRanks))) meta.hpRanks = clamp(Math.floor(Number(patch.hpRanks)), 0, TALENT.maxRank);
-        if (Number.isFinite(Number(patch.speedRanks))) meta.speedRanks = clamp(Math.floor(Number(patch.speedRanks)), 0, TALENT.maxRank);
+        for (const def of TALENT_DEFS) {
+          if (Number.isFinite(Number(patch[def.key]))) {
+            meta[def.key] = clamp(Math.floor(Number(patch[def.key])), 0, TALENT.maxRank);
+          }
+        }
         if (run) {
           const nextMax = maxHpWithMeta();
           if (run.maxHp !== nextMax) {
@@ -4003,7 +4212,8 @@
       'weapon_red_magic_staff',
       'weapon_green_magic_staff',
       'weapon_baton_with_spikes',
-      'weapon_regular_sword'
+      'weapon_regular_sword',
+      'weapon_golden_sword'
     );
 
     return Promise.all(
