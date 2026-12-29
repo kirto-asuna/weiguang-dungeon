@@ -1,0 +1,46 @@
+name: 试玩反馈 / Playtest feedback
+description: 报告卡点、数值感受、音效或跨浏览器问题
+title: "[试玩反馈] "
+body:
+  - type: markdown
+    attributes:
+      value: "感谢试玩《微光地牢》公开试玩版。请尽量写清环境、预期和实际结果。"
+  - type: input
+    id: environment
+    attributes:
+      label: 游玩环境
+      description: 浏览器 + 版本 + 系统 + 屏幕分辨率
+      placeholder: "Edge 159 / Windows 11 / 1920x1080"
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: 游玩方式
+      options:
+        - 在线版 GitHub Pages
+        - 本地 index.html
+    validations:
+      required: true
+  - type: input
+    id: runs
+    attributes:
+      label: 本次游玩的局数与通关情况
+      placeholder: "例如：3 局，通关 1 局，用时 04:32"
+  - type: textarea
+    id: happened
+    attributes:
+      label: 发生了什么？
+      description: 卡点、报错、数值或手感问题，越具体越好
+    validations:
+      required: true
+  - type: textarea
+    id: expectation
+    attributes:
+      label: 你期望的结果
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我使用的是桌面键鼠（当前版本不支持触屏）

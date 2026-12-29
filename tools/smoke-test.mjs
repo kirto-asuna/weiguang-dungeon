@@ -1,5 +1,6 @@
 // End-to-end smoke test for the CC0 prototype.
 // Usage: node tools/smoke-test.mjs
+// Online: set TEST_URL=https://kirto-asuna.github.io/weiguang-dungeon/ before running.
 // Requires Microsoft Edge (or set EDGE_PATH). Does not need npm packages.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +13,8 @@ const edgePath = process.env.EDGE_PATH || 'C:\\Program Files (x86)\\Microsoft\\E
 const port = Number(process.env.CDP_PORT || 9357);
 const profileDir = path.join(root, '.edge-profile-test');
 const screenshotDir = path.join(root, 'screenshots');
-const pageUrl = `${pathToFileURL(path.join(root, 'index.html')).href}?debug=1`;
+const baseUrl = process.env.TEST_URL || pathToFileURL(path.join(root, 'index.html')).href;
+const pageUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}debug=1`;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -146,6 +148,10 @@ async function main() {
   const exceptions = [];
   const consoleErrors = [];
   const logErrors = [];
+  const badResponses = [];
+  cdp.on('Network.responseReceived', (params) => {
+    if (params.response.status >= 400) badResponses.push(`${params.response.status} ${params.response.url}`);
+  });
   cdp.on('Runtime.exceptionThrown', (params) => {
     exceptions.push(params.exceptionDetails?.exception?.description || params.exceptionDetails?.text || 'unknown exception');
   });
@@ -161,6 +167,7 @@ async function main() {
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
   await cdp.send('Log.enable');
+  await cdp.send('Network.enable');
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width: 1280,
     height: 720,
@@ -528,12 +535,12 @@ async function main() {
     leechSnap = await waitFor((s) => s.leechHits === 0, 'leech heal on sixth hit');
     check('sixth hit heals one HP', leechSnap.hp === leechBase.hp + 1, `hp ${leechBase.hp} -> ${leechSnap.hp}`);
 
-    if (exceptions.length || consoleErrors.length || logErrors.length) {
+    if (exceptions.length || consoleErrors.length || logErrors.length || badResponses.length) {
       throw new Error(
-        `Browser errors detected:\n${[...exceptions, ...consoleErrors, ...logErrors].join('\n')}`
+        `Browser errors detected:\n${[...exceptions, ...consoleErrors, ...logErrors, ...badResponses.map((line) => `HTTP ${line}`)].join('\n')}`
       );
     }
-    console.log('PASS no JavaScript exceptions or console errors');
+    console.log('PASS no JavaScript exceptions, console errors, or failed network responses');
     console.log('ALL CHECKS PASSED');
   } catch (err) {
     try {

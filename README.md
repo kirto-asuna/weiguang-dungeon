@@ -1,8 +1,10 @@
 # 微光地牢 · Weiguang Dungeon
 
-> 零构建、纯 Canvas 的像素风俯视角动作小游戏。v0.2 AI 协作试玩版。
+> 零构建、纯 Canvas 的像素风俯视角动作小游戏。v0.2 公开试玩版（Beta），不是正式版。
 
-[在线试玩](https://kirto-asuna.github.io/weiguang-dungeon/) · [问题反馈](https://github.com/kirto-asuna/weiguang-dungeon/issues) · [v0.2 变更](docs/v0.2-迭代说明.md) · [AI 协作记录](docs/AI协作记录.md)
+[在线试玩](https://kirto-asuna.github.io/weiguang-dungeon/) · [问题反馈](https://github.com/kirto-asuna/weiguang-dungeon/issues) · [v0.2 变更](docs/v0.2-迭代说明.md) · [AI 协作记录](docs/AI协作记录.md) · [上线评审](docs/ai/workbuddy-v0.2-上线评审.md)
+
+> **发布状态：公开试玩版（Beta）。** WorkBuddy 的 Go/No-Go 复核结论是：对“称正式版”投 No-Go，只宜标为公开试玩版 / Beta。线上版已通过自动烟测；真人试玩、跨浏览器与音频听感仍待补，详见[AI 协作记录](docs/AI协作记录.md)。
 
 <p align="center">
   <img src="screenshots/01-title.png" width="49%" alt="标题画面">
@@ -66,26 +68,36 @@
 3. **豆包生成的标题背景**：`assets/title-bg.svg`，在半透明标题面板下方显示；适配整数缩放。
 4. **文案**：Boss 狂暴预警“首领狂暴了，保持走位！”来自豆包建议。
 5. **自动化验证扩展**：41 项检查覆盖 v0.2 新机制；详见下方。
+6. **发布状态与许可**：按 WorkBuddy 上线评审改为“公开试玩版（Beta）”，补充 MIT 代码许可证；标题标签同步改为“公开试玩版 · v0.2”。
 
 ## AI 怎么参与了这个版本
 
 | 角色 | 参与内容 | 产物 |
 | --- | --- | --- |
 | DeepSeek 编程智能体 | 代码实现、测试、集成、文档 | `src/`、`tools/`、本仓库文档 |
-| WorkBuddy | 以 PM/QA 视角给出 v0.2 范围、风险和 12 项上线检查；提出豆包提示词方向 | [建议原文](docs/ai/workbuddy-v0.2-建议原文.md)、[AI 协作记录](docs/AI协作记录.md) |
+| WorkBuddy | 以 PM/QA 视角给出 v0.2 范围、风险和 12 项上线检查；发布前 Go/No-Go 复核（结论：仅标公开试玩版 / Beta） | [建议原文](docs/ai/workbuddy-v0.2-建议原文.md)、[上线评审](docs/ai/workbuddy-v0.2-上线评审.md)、[AI 协作记录](docs/AI协作记录.md) |
 | 豆包 | 生成标题背景 SVG；为两项新升级起名；给出 Boss 预警文案；由于图片额度已用完，本次未生成位图 | [原文](docs/ai/doubao-v0.2-SVG与文案原文.md) |
 
 所有 AI 输出均经过筛选、改写或测试后才进入仓库；未直接采纳的内容也记录在 `docs/AI协作记录.md` 中。WorkBuddy 与豆包的实际操作过程见该记录。
 
 ## 验证
 
-仓库内自带零依赖烟测（需要 Node.js 22+、本机 Edge；使用 Node 24 验证）：
+仓库内自带零依赖烟测（需要 Node.js 22+、本机 Edge；使用 Node 24 验证）。
+
+本地：
 
 ```powershell
 node tools/smoke-test.mjs
 ```
 
-烟测会启动无界面 Edge、以 `?debug=1` 打开游戏并自动验证：标题/暂停/失败/通关、真实鼠标瞄准与射击、冲刺、宝箱、三选一、清房、Boss 两阶段、重开、刷新后最佳时间，以及 v0.2 的 Boss 预警、预警免疫、升级池、汲血锋刃和濒死疾走。**最近一次 41 项 PASS，exit 0，无 JS 异常或控制台错误**，并刷新 `screenshots/` 下的 12 张图。
+线上（对 GitHub Pages 做冷启动与全流程检查）：
+
+```powershell
+$env:TEST_URL = 'https://kirto-asuna.github.io/weiguang-dungeon/'
+node tools/smoke-test.mjs
+```
+
+烟测会启动无界面 Edge、以 `?debug=1` 打开游戏并自动验证：标题/暂停/失败/通关、真实鼠标瞄准与射击、冲刺、宝箱、三选一、清房、Boss 两阶段、重开、刷新后最佳时间，以及 v0.2 的 Boss 预警、预警免疫、升级池、汲血锋刃和濒死疾走。2026-12-29 本地与线上各执行一次，均 **41 项 PASS，exit 0**；无 JavaScript 异常、控制台错误或 HTTP ≥400 响应。测试同时刷新 `screenshots/` 下的 12 张图。
 
 ## 已知限制
 
@@ -94,13 +106,15 @@ node tools/smoke-test.mjs
 - 自动测试不验证扬声器听感；音效由程序生成。
 - 只有最佳通关时间与静音设置会持久化；局内进度刷新即丢失。
 - 豆包图片生成额度已用完，所以本次没有位图美术产物；标题画面使用的是豆包生成的 SVG 代码背景。
-- 本仓库当前未添加代码开源许可证；如果你要再分发代码，请先与作者确认。
+- 代码、文档与项目自制内容采用 MIT License（见 `LICENSE`）；Kenney 素材为 CC0。AI 生成内容仍可能受各平台条款约束，详见 `CREDITS.md`。
 
 ## 目录结构
 
 ```text
 weiguang-dungeon/
 ├─ index.html
+├─ LICENSE             # MIT（代码/文档）
+├─ .github/ISSUE_TEMPLATE/  # 试玩反馈表单
 ├─ src/
 │  ├─ game.js          # 全部玩法逻辑（经典脚本，无打包）
 │  └─ style.css        # 界面与 HUD 样式
@@ -115,15 +129,16 @@ weiguang-dungeon/
 ├─ docs/
 │  ├─ AI协作记录.md
 │  ├─ v0.2-迭代说明.md
-│  └─ ai/              # AI 对话原文
+│  └─ ai/              # WorkBuddy / 豆包对话原文与上线评审
 ├─ CREDITS.md
 └─ README.md
 ```
 
 ## 下一步
 
-1. 真人试玩 3 局以上，记录通关率、死亡点与手感评分。
-2. 按 WorkBuddy 的 12 项上线检查表补齐跨浏览器、声音和部署验证。
-3. 收集反馈后再决定是否加入豆包建议的“受击反弹伤害”第三项升级与新远程敌人。
+1. **真人 ≥10 局试玩**：记录通关率（目标 30–50%）、死亡点与手感评分，重点测试汲血锋刃、濒死疾走与 Boss 0.9 秒预警。
+2. **跨浏览器与音频**：在 Chrome / Firefox / Safari 和真实扬声器上检查 60fps、自动播放、静音、削波与听感；移动端当前不支持，会在说明中标注“仅桌面键鼠”。
+3. 收集反馈后再决定是否加入豆包建议的“受击反弹伤害”第三项升级与新远程敌人；满足上述条件后再从“公开试玩版（Beta）”转为正式版。
+4. 试玩反馈请直接提交到 [Issues](https://github.com/kirto-asuna/weiguang-dungeon/issues/new/choose)。
 
 素材与 AI 贡献的完整署名见 [CREDITS.md](CREDITS.md)。
