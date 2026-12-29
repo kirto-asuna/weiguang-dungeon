@@ -1,8 +1,8 @@
 # 微光地牢 · 单关 Boss Demo
 
-> 零构建、纯 Canvas 的像素风俯视角动作小游戏。v0.3 把完整流程压缩为 **一个 Boss 房间**：清掉先遣怪、击败双阶段 Boss，然后重开。
+> 零构建、纯 Canvas 的像素风俯视角动作小游戏。v0.4 在单关 Boss 流程上完成 0x72 像素美术、程序化光影与像素 UI 升级：清掉先遣怪、击败双阶段 Boss，然后重开。
 
-[在线试玩](https://kirto-asuna.github.io/weiguang-dungeon/) · [问题反馈](https://github.com/kirto-asuna/weiguang-dungeon/issues) · [v0.3 说明](docs/v0.3-单关BossDemo.md) · [六房 v0.2 历史版](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.2-beta)
+[在线试玩](https://kirto-asuna.github.io/weiguang-dungeon/) · [问题反馈](https://github.com/kirto-asuna/weiguang-dungeon/issues) · [v0.4 说明](docs/v0.4-像素视觉升级.md) · [v0.3 说明](docs/v0.3-单关BossDemo.md) · [六房 v0.2 历史版](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.2-beta)
 
 <p align="center">
   <img src="screenshots/01-title.png" width="49%" alt="标题画面">
@@ -16,7 +16,17 @@
 - **在线版**：打开 <https://kirto-asuna.github.io/weiguang-dungeon/>。
 - **离线版**：下载仓库后双击 `index.html`；无需构建、无需安装依赖。推荐桌面版 Edge / Chrome，按 `F11` 全屏。
 - 一局约 **1～3 分钟**：先遣波 → Boss 两阶段 → 结算。失败或通关后可在两次点击内重开。
-- 想玩回原来的六房完整流程，请查看标签 [`v0.2-beta`](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.2-beta)。
+- 想玩原来的六房完整流程，请查看标签 [`v0.2-beta`](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.2-beta)。
+
+## v0.4 视觉升级
+
+- **像素美术**：主角改用 `wizzard_m`，史莱姆改用 `swampy`，蝠改用 `chort`，Boss 改用 `big_demon`（2 倍整数缩放）；地面、墙体、旗帜、火把、心、武器图标全部换成 0x72 DungeonTileset II。
+- **角色动画**：主角与敌人都有 idle / run 帧循环；视线方向、脚底阴影、冲刺残影、受击闪白和 Boss 半血发光状态保持一致。
+- **场景光影**：程序化火把光照、暖色光池、暗角、漂浮微尘、法阵与 Boss 狂暴预警圈；预警圈绘制在暗部遮罩之上，保证弹幕和预警不会被光照吞掉。
+- **像素 UI**：Fusion Pixel 12px 中文像素字体；心形图标、星尘钻石、武器图标框、分段冲刺条、带刻度 Boss 血条、硬边横幅与方形准星。
+- **标题画面**：用 0x72 素材合成的 640×360 标题背景（`assets/title-bg.png`），左侧深色渐变留出标题和操作区，右侧展示 Boss 与法阵；面板、按钮、键帽和统计线全部改为硬边像素风格。
+- **玩法不变**：仍是单房间、5 点生命、双武器开局、2 只史莱姆 + 2 只蝠的先遣波、240 HP 双阶段 Boss、半血 0.9 秒无敌预警和二阶段召唤小怪。
+- **边界**：项目只把《元气骑士》当作玩法与视觉参考，没有使用其素材或代码；豆包图片额度仍不可用，本轮没有豆包新位图，标题背景由本项目的 0x72 素材合成。
 
 ## 一局流程
 
@@ -38,16 +48,6 @@
 | 暂停 | `Esc` |
 | 静音 | `M` |
 
-## 这一版有什么
-
-- **单房间 Boss 战**：场景加载即进入战斗，没有地图房间、传送门或跑图。
-- **双武器开局**：微光法杖（中距离稳定单发）、星屑霰弹（近距离五连爆发），按 `Q` 切换。
-- **敌人**：史莱姆、蝠、Boss 深渊看守；二阶段召唤 2 只史莱姆。
-- **Boss 预警**：半血时 0.9 秒无敌前摇 + 屏幕提示，预警结束才进入二阶段。
-- **其他**：程序化音效与 BGM；最佳通关时间与静音状态存于浏览器本地；整数倍缩放保持像素质感。
-- **标题背景**：沿用 v0.2 的 `assets/title-bg.svg`。
-- 原六房版的升级、宝箱、祭坛代码仍在 `src/game.js` 中，但不在本 Demo 主流程中启用；v0.2 的截图与功能说明见对应历史文档和标签。
-
 ## 验证
 
 仓库自带零依赖烟测，需要 Node.js 22+ 和本机 Edge（使用无头 Edge + CDP）。
@@ -65,19 +65,20 @@ $env:TEST_URL = 'https://kirto-asuna.github.io/weiguang-dungeon/'
 node tools/smoke-test.mjs
 ```
 
-烟测会打开 `?debug=1` 的页面，自动验证：标题与背景、开场先遣波、双武器开局、真实鼠标瞄准与射击击杀、移动/冲刺/切换武器、清波后 Boss 入场、Boss 狂暴预警与预警期间无敌、二阶段召唤、击败 Boss 通关、重开、暂停/恢复、失败页、关闭页面再打开后最佳时间保留，以及无 JavaScript 异常、控制台错误或 HTTP ≥400 响应。
+烟测会打开 `?debug=1` 的页面，自动验证：v0.4 标题与像素背景、Fusion Pixel 字体、开场先遣波、双武器开局、真实鼠标瞄准与射击击杀、移动/冲刺/切换武器、清波后 Boss 入场、Boss 狂暴预警与预警期间无敌、二阶段召唤、击败 Boss 通关、重开、暂停/恢复、失败页、关闭页面再打开后最佳时间保留，以及无 JavaScript 异常、控制台错误或 HTTP ≥400 响应。
 
-2026-12-29 本地与 GitHub Pages 线上各运行一次，均为 **35 项 PASS，`ALL CHECKS PASSED`，exit 0**；无 JavaScript 异常、控制台错误或 HTTP ≥400 响应。测试同时刷新 `screenshots/` 下的 8 张图。详见 [v0.3 说明](docs/v0.3-单关BossDemo.md)。
+2026-12-29 本地无头 Edge 运行 v0.4 烟测：**36 项 PASS，`ALL CHECKS PASSED`，exit 0**；无 JavaScript 异常、控制台错误或 HTTP ≥400 响应。720p 标题/战斗与 1920×1080 标题基线均已截图检查；线上 Pages 发布后的复测结果见 [v0.4 说明](docs/v0.4-像素视觉升级.md)。
 
 ## AI 如何参与
 
 | 参与方 | 实际参与 | 产物 |
 | --- | --- | --- |
-| DeepSeek 编程智能体（本会话） | v0.1～v0.3 的代码、测试、集成、文档、浏览器与 GitHub 操作 | `src/`、`tools/`、本仓库文档 |
-| WorkBuddy | v0.2 的项目经理 / QA：范围、风险、上线验收清单；对正式版发布投 No-Go | [v0.2 建议](docs/ai/workbuddy-v0.2-建议原文.md)、[上线评审](docs/ai/workbuddy-v0.2-上线评审.md) |
+| DeepSeek 编程智能体（本会话） | v0.1～v0.4 的代码、测试、素材集成、界面设计、文档、浏览器与 GitHub 操作 | `src/`、`tools/`、本仓库文档 |
+| WorkBuddy | v0.2 的项目经理 / QA 与发布复核；v0.4 的视觉方向与验收建议（像素字体、脚底对齐、预警层级、720p/1080p 检查） | [v0.2 建议](docs/ai/workbuddy-v0.2-建议原文.md)、[上线评审](docs/ai/workbuddy-v0.2-上线评审.md)、[v0.4 视觉评审摘要](docs/ai/workbuddy-v0.4-视觉评审摘要.md) |
 | 豆包 | v0.2 的标题背景 SVG、升级命名、Boss 预警文案；图片额度用完后改用 SVG 与文字 | [原文](docs/ai/doubao-v0.2-SVG与文案原文.md) |
+| GitHub 公开素材 | 提供 0x72 DungeonTileset II 的 CC0 角色/地形帧、Fusion Pixel 字体发布包 | `assets/0x72/`、`assets/fonts/` |
 
-v0.3 没有新增 AI 素材或新的 AI 调用：按用户要求，把 v0.2 的六房流程裁剪成单关 Boss Demo。完整过程见 [AI 协作记录](docs/AI协作记录.md)；所有 AI 输出都经过筛选、改写或测试后才进入仓库。
+完整过程见 [AI 协作记录](docs/AI协作记录.md)；所有 AI 输出和外部素材都经过筛选、改写、对照许可证并跑烟测后才进入仓库。
 
 ## 已知限制
 
@@ -85,42 +86,48 @@ v0.3 没有新增 AI 素材或新的 AI 调用：按用户要求，把 v0.2 的�
 - 自动化仅在 Edge 上跑过；Chrome / Firefox / Safari 未验证，触屏与手柄不支持。
 - 自动测试不验证扬声器听感；音效与 BGM 均由程序生成。
 - 只有最佳通关时间与静音设置会持久化；局内进度刷新即丢失。
-- 这是一个 **单关 demo**，不是完整游戏；v0.3 不启用升级、宝箱、祭坛或传送门。
-- 代码、文档与项目自制内容采用 MIT License（见 `LICENSE`）；Kenney 素材为 CC0。AI 生成内容仍可能受各平台条款约束，详见 `CREDITS.md`。
+- 这是一个 **单关 demo**，不是完整游戏；v0.4 不启用升级、宝箱、祭坛或传送门。
+- 0x72、Fusion Pixel 与 Kenney 素材均为 CC0 / OFL 许可；豆包 v0.2 SVG 仅作历史资源，不再作为当前标题背景。详见 `CREDITS.md`。
 
 ## 目录结构
 
 ```text
 weiguang-dungeon/
 ├─ index.html
-├─ LICENSE                    # MIT（代码/文档）
+├─ LICENSE                    # MIT（代码/文档/自制内容）
 ├─ .github/ISSUE_TEMPLATE/    # 试玩反馈表单
 ├─ src/
-│  ├─ game.js                 # 全部玩法逻辑（经典脚本，无打包）
-│  └─ style.css               # 界面与 HUD 样式
+│  ├─ game.js                 # 全部玩法与渲染逻辑（经典脚本，无打包）
+│  └─ style.css               # 像素界面、标题与面板样式
 ├─ assets/
-│  ├─ tilemap_packed.png
+│  ├─ 0x72/                   # 0x72 DungeonTileset II 角色/地形/UI 帧（CC0）
+│  ├─ fonts/                  # Fusion Pixel 12 WOFF2 + OFL 许可
+│  ├─ title-bg.png            # v0.4 标题背景（由 0x72 素材合成）
+│  ├─ title-bg.svg            # v0.2 豆包 SVG（历史资源）
+│  ├─ tilemap_packed.png      # Kenney Tiny Dungeon（历史/备选图标）
+│  ├─ icons/                  # v0.2 保留的升级图标
 │  ├─ LICENSE-kenney-tiny-dungeon.txt
-│  ├─ title-bg.svg            # 标题背景（v0.2 豆包协作产物）
-│  └─ icons/                  # 升级图标（v0.2 保留资源）
-├─ screenshots/               # 当前 v0.3 的 8 张自动验收图
+│  └─ ...
+├─ screenshots/               # v0.4 的 8 张自动验收图
 ├─ tools/smoke-test.mjs       # 零依赖自动化烟测
 ├─ docs/
-│  ├─ v0.3-单关BossDemo.md    # 当前版本说明
+│  ├─ v0.4-像素视觉升级.md    # 当前版本说明
+│  ├─ v0.3-单关BossDemo.md    # v0.3 历史说明
 │  ├─ v0.2-迭代说明.md        # 六房历史版说明
 │  ├─ AI协作记录.md
-│  └─ ai/                     # WorkBuddy / 豆包原始回答
+│  └─ ai/                     # WorkBuddy / 豆包原始回答与摘要
 ├─ CREDITS.md
 └─ .nojekyll
 ```
 
 ## 历史版本
 
+- **v0.4 像素视觉升级**：当前 `main` 分支，在 v0.3 单关流程上替换 0x72 像素美术、程序化光影与像素 UI。
+- **v0.3 单关 Boss Demo**：标签 [`v0.3-demo`](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.3-demo)，把六房流程裁剪为单房间 Boss 试炼。
 - **v0.2 公开试玩版（六房）**：标签 [`v0.2-beta`](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.2-beta)，含 6 个房间、6 项升级、宝箱、祭坛与传送门；发布复核记录见 [WorkBuddy 上线评审](docs/ai/workbuddy-v0.2-上线评审.md)。
 - **v0.1 CC0 流程验证版**：最早的单关卡灰盒原型，之后才扩展为六房版。
-- **v0.3 单关 Boss Demo**：当前 `main` 分支，见 [v0.3 说明](docs/v0.3-单关BossDemo.md)。
 
 ## License
 
 - 代码、文档与项目自制内容：[MIT License](LICENSE)（© 2026 kirto-asuna）。
-- Kenney Tiny Dungeon：CC0 1.0，详见 `CREDITS.md`。
+- 0x72 DungeonTileset II：CC0 1.0；Fusion Pixel：OFL 1.1；Kenney Tiny Dungeon：CC0 1.0。详见 `CREDITS.md`。

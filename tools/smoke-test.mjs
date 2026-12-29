@@ -293,8 +293,9 @@ async function main() {
     let snap = await waitFor((s) => s.state === 'title' && s.sheetReady, 'title screen ready', 20000);
     check('title screen ready', snap.visibleScreen === 'title');
     check('start button enabled', await evaluate('!document.getElementById("btn-start").disabled'));
-    check('v0.3 single-room label is shown', await evaluate('document.querySelector("#screen-title .eyebrow").textContent.includes("v0.3")'));
-    check('title background art is wired in', await evaluate('getComputedStyle(document.getElementById("screen-title")).backgroundImage.includes("title-bg.svg")'));
+    check('v0.4 single-room label is shown', await evaluate('document.querySelector("#screen-title .eyebrow").textContent.includes("v0.4")'));
+    check('title background art is wired in', await evaluate('getComputedStyle(document.getElementById("screen-title")).backgroundImage.includes("title-bg.png")'));
+    check('fusion pixel font is available', await evaluate('document.fonts.check(\'12px "Fusion Pixel 12"\')'));
     check('title no longer advertises chest interaction', await evaluate('!document.querySelector(".control-grid").textContent.includes("互动")'));
     check('title lists the weapon-switch key', await evaluate('document.querySelector(".control-grid").textContent.includes("换武器")'));
     await screenshot('01-title.png');

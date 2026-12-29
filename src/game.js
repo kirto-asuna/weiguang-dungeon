@@ -5,7 +5,7 @@
   // Utilities
   // ---------------------------------------------------------------------------
   const TAU = Math.PI * 2;
-  const FONT = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", "SimHei", sans-serif';
+  const FONT = '"Fusion Pixel 12", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "SimHei", sans-serif';
   const STEP = 1 / 60;
   const SETTINGS_KEY = 'microDungeon.v3.settings';
 
@@ -54,6 +54,7 @@
   // ---------------------------------------------------------------------------
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
   const stage = document.getElementById('stage');
   const liveStatus = document.getElementById('live-status');
 
@@ -105,6 +106,16 @@
   const PORTAL = { x: 320, y: ROOM_Y + 38 };
   const SPAWN = { x: 320, y: ROOM_Y + ROOM_H - 47 };
   const ROOM_CENTER = { x: 320, y: ROOM_Y + ROOM_H / 2 };
+  const TORCHES = [
+    { x: ROOM_X + 92, y: ROOM_Y + 18 },
+    { x: ROOM_X + ROOM_W - 92, y: ROOM_Y + 18 },
+  ];
+
+  const CHARACTER_ART = {
+    slime: 'swampy',
+    bat: 'chort',
+    boss: 'big_demon',
+  };
 
   const HUD_H = 32;
   const DASH_TIME = 0.16;
@@ -387,6 +398,8 @@
   let roomBg = null;
   let backdropStars = [];
   let tintCache = new Map();
+  let lightBuffer = null;
+  let ambientMotes = [];
 
   let state = ST.TITLE;
   let run = null;
@@ -411,6 +424,9 @@
   };
 
   const img = new Image();
+  const ART = {};
+  const artTintCache = new Map();
+  let fontReady = false;
 
   // ---------------------------------------------------------------------------
   // Settings
@@ -522,6 +538,8 @@
       invuln: 0,
       flash: 0,
       speedBoostTimer: 0,
+      anim: 0,
+      walking: false,
       trail: [],
     };
   }
@@ -569,6 +587,8 @@
     player.invuln = 0;
     player.flash = 0;
     player.speedBoostTimer = 0;
+    player.anim = 0;
+    player.walking = false;
     player.trail = [];
   }
 
@@ -618,7 +638,7 @@
         type: 'boss',
         tile: TILES.boss,
         isBoss: true,
-        r: 18,
+        r: 22,
         hp: 240,
         maxHp: 240,
         speed: 32,
@@ -1451,13 +1471,22 @@
     if (input.dashBuffer > 0) input.dashBuffer = Math.max(0, input.dashBuffer - dt);
 
     if (player.dashTime > 0) {
+      player.walking = true;
       player.x += player.dashDirX * DASH_SPEED * dt;
       player.y += player.dashDirY * DASH_SPEED * dt;
       player.dashTime -= dt;
       if (player.trail.length > 12) player.trail.shift();
-      player.trail.push({ x: player.x, y: player.y, life: 0.16 });
+      const trailBody = playerArtBody(player);
+      player.trail.push({
+        x: player.x,
+        y: player.y,
+        life: 0.16,
+        key: characterFrame('wizzard_m', trailBody.animation, trailBody.frame),
+        flipX: player.aimX > 0.05,
+      });
       if (player.dashTime <= 0) player.dashTime = 0;
     } else {
+      player.walking = false;
       let moveX = 0;
       let moveY = 0;
       if (input.keys.has('KeyA') || input.keys.has('ArrowLeft')) moveX -= 1;
@@ -1466,6 +1495,7 @@
       if (input.keys.has('KeyS') || input.keys.has('ArrowDown')) moveY += 1;
 
       if (moveX !== 0 || moveY !== 0) {
+        player.walking = true;
         const length = Math.hypot(moveX, moveY);
         moveX /= length;
         moveY /= length;
@@ -1484,6 +1514,7 @@
         player.dashDirX = dashX;
         player.dashDirY = dashY;
         player.dashTime = DASH_TIME;
+        player.walking = true;
         player.dashCd = DASH_COOLDOWN * run.stats.dashCdMult;
         player.invuln = Math.max(player.invuln, DASH_IFRAMES);
         input.dashBuffer = 0;
@@ -1492,6 +1523,7 @@
       }
     }
 
+    player.anim += dt * (player.walking ? 10 : 4);
     clampPlayer(player);
 
     // Fire while the left mouse button is held.
@@ -1647,6 +1679,79 @@
     ctx.restore();
   }
 
+  function getArtTint(key, color) {
+    const cacheKey = `${key}|${color}`;
+    const cached = artTintCache.get(cacheKey);
+    if (cached) return cached;
+    const image = ART[key];
+    if (!image) return null;
+    const tinted = document.createElement('canvas');
+    tinted.width = image.width;
+    tinted.height = image.height;
+    const g = tinted.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.drawImage(image, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, image.width, image.height);
+    artTintCache.set(cacheKey, tinted);
+    return tinted;
+  }
+
+  // Draw one of the 0x72 sprites with its feet on a shared baseline. All values
+  // are rounded to whole view pixels so the 16px art keeps crisp pixel edges.
+  function drawArtAt(key, centerX, footY, scale = 1, flipX = false, alpha = 1) {
+    const image = ART[key];
+    if (!image) return;
+    const w = Math.round(image.width * scale);
+    const h = Math.round(image.height * scale);
+    const x = Math.round(centerX - w / 2);
+    const y = Math.round(footY - h);
+    if (alpha <= 0) return;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha *= Math.min(1, alpha);
+    if (flipX) {
+      ctx.translate(x + w, y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(image, 0, 0, w, h);
+    } else {
+      ctx.drawImage(image, x, y, w, h);
+    }
+    ctx.restore();
+  }
+
+  function drawArtTintAt(key, centerX, footY, scale = 1, color = '#ffffff', alpha = 1, flipX = false) {
+    if (alpha <= 0) return;
+    const tinted = getArtTint(key, color);
+    if (!tinted) return;
+    const w = Math.round(tinted.width * scale);
+    const h = Math.round(tinted.height * scale);
+    const x = Math.round(centerX - w / 2);
+    const y = Math.round(footY - h);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha *= Math.min(1, alpha);
+    if (flipX) {
+      ctx.translate(x + w, y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(tinted, 0, 0, w, h);
+    } else {
+      ctx.drawImage(tinted, x, y, w, h);
+    }
+    ctx.restore();
+  }
+
+  function characterFrame(character, animation, frame) {
+    const index = ((Math.floor(frame) % 4) + 4) % 4;
+    return `${character}_${animation}_anim_f${index}`;
+  }
+
+  function playerArtBody(player) {
+    const animation = player.walking ? 'run' : 'idle';
+    return { prefix: 'wizzard_m', animation, frame: Math.floor(player.anim) % 4 };
+  }
+
   function drawTileOn(g, tileIndex, x, y) {
     g.drawImage(
       img,
@@ -1670,6 +1775,20 @@
     ctx.restore();
   }
 
+  function fillPixelEllipse(g, cx, cy, rx, ry, color, alpha = 1) {
+    g.save();
+    g.globalAlpha *= alpha;
+    g.fillStyle = color;
+    for (let y = -ry; y < ry; y += 2) {
+      const ny = (y + 1) / ry;
+      const half = Math.sqrt(Math.max(0, 1 - ny * ny)) * rx;
+      if (half <= 0) continue;
+      const x0 = Math.round(cx - half);
+      g.fillRect(x0, Math.round(cy + y), Math.round(half * 2), 2);
+    }
+    g.restore();
+  }
+
   function buildRoomBackground() {
     const bg = document.createElement('canvas');
     bg.width = ROOM_W;
@@ -1677,30 +1796,73 @@
     const g = bg.getContext('2d');
     g.imageSmoothingEnabled = false;
     const rng = mulberry32(20260629);
+    const floors = ['floor_1', 'floor_2', 'floor_3', 'floor_4', 'floor_5', 'floor_6', 'floor_7', 'floor_8'];
+    const floorWeights = [0.34, 0.15, 0.12, 0.09, 0.1, 0.08, 0.07, 0.05];
+    const pickFloor = () => {
+      const roll = rng();
+      let sum = 0;
+      for (let i = 0; i < floors.length; i += 1) {
+        sum += floorWeights[i];
+        if (roll <= sum) return floors[i];
+      }
+      return floors[0];
+    };
+
+    g.fillStyle = '#09060f';
+    g.fillRect(0, 0, ROOM_W, ROOM_H);
 
     for (let y = 0; y < ROOM_ROWS; y += 1) {
       for (let x = 0; x < ROOM_COLS; x += 1) {
         const border = x === 0 || y === 0 || x === ROOM_COLS - 1 || y === ROOM_ROWS - 1;
-        let tileIndex;
-
         if (border) {
+          g.drawImage(ART.wall_mid, x * TILE, y * TILE);
           if (y === 0) {
-            if (x === 0 || x === ROOM_COLS - 1) tileIndex = TILES.brick;
-            else if (x === 4 || x === 23) tileIndex = TILES.skullWall;
-            else tileIndex = TILES.wallTop;
-          } else {
-            tileIndex = TILES.brick;
+            const top = x === 0 ? 'wall_top_left' : x === ROOM_COLS - 1 ? 'wall_top_right' : 'wall_top_mid';
+            g.drawImage(ART[top], x * TILE, y * TILE);
           }
         } else {
-          const roll = rng();
-          if (roll < 0.64) tileIndex = 49;
-          else if (roll < 0.82) tileIndex = 50;
-          else if (roll < 0.94) tileIndex = 51;
-          else tileIndex = 52;
+          g.drawImage(ART[pickFloor()], x * TILE, y * TILE);
         }
-
-        drawTileOn(g, tileIndex, x * TILE, y * TILE);
       }
+    }
+
+    // Hanging banners and a worn inner shadow give the room a frame without
+    // blocking gameplay. The two torch sconces are drawn dynamically on top.
+    g.drawImage(ART.wall_banner_red, 4 * TILE, 0);
+    g.drawImage(ART.wall_banner_blue, 23 * TILE, 0);
+
+    for (let i = 0; i < 4; i += 1) {
+      g.fillStyle = `rgba(5, 3, 11, ${0.28 - i * 0.055})`;
+      g.fillRect(TILE, TILE + i * 2, ROOM_W - TILE * 2, 2);
+      g.fillRect(TILE + i * 2, TILE, 2, ROOM_H - TILE * 2);
+      g.fillRect(ROOM_W - TILE - i * 2 - 2, TILE, 2, ROOM_H - TILE * 2);
+      g.fillRect(TILE, ROOM_H - TILE - i * 2 - 2, ROOM_W - TILE * 2, 2);
+    }
+
+    // A dark summoning dais anchors the boss arena in the middle of the room.
+    const cx = ROOM_W / 2;
+    const cy = ROOM_H / 2 - 8;
+    fillPixelEllipse(g, cx, cy + 4, 86, 47, '#07050d', 0.6);
+    fillPixelEllipse(g, cx, cy, 84, 45, '#2b1b34');
+    fillPixelEllipse(g, cx, cy, 78, 41, '#1b1125');
+    fillPixelEllipse(g, cx, cy, 70, 36, '#3c254d');
+    fillPixelEllipse(g, cx, cy, 63, 32, '#170f22');
+    fillPixelEllipse(g, cx, cy, 42, 21, '#251630');
+    fillPixelEllipse(g, cx, cy, 30, 15, '#120c1b');
+    g.fillStyle = '#5e3a79';
+    g.fillRect(Math.round(cx - 2), Math.round(cy - 12), 4, 24);
+    g.fillRect(Math.round(cx - 12), Math.round(cy - 2), 24, 4);
+    g.fillStyle = '#b785dc';
+    g.fillRect(Math.round(cx - 1), Math.round(cy - 9), 2, 18);
+    g.fillRect(Math.round(cx - 9), Math.round(cy - 1), 18, 2);
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (i / 8) * TAU;
+      const px = Math.round(cx + Math.cos(angle) * 73);
+      const py = Math.round(cy + Math.sin(angle) * 37);
+      g.fillStyle = i % 2 === 0 ? '#ffd66b' : '#83e9ff';
+      g.fillRect(px - 1, py - 1, 2, 2);
+      g.fillStyle = 'rgba(8, 5, 14, 0.7)';
+      g.fillRect(px - 1, py + 3, 2, 2);
     }
 
     return bg;
@@ -1717,6 +1879,179 @@
         color: rng() < 0.3 ? '#8af7ff' : '#b59bff',
       });
     }
+  }
+
+  function buildAmbientDust() {
+    const rng = mulberry32(991);
+    ambientMotes = [];
+    for (let i = 0; i < 34; i += 1) {
+      ambientMotes.push({
+        x: ROOM_X + 26 + rng() * (ROOM_W - 52),
+        y: rng() * 130,
+        speed: 3 + rng() * 7,
+        drift: 5 + rng() * 12,
+        phase: rng() * TAU,
+        size: rng() < 0.22 ? 2 : 1,
+        warm: rng() < 0.58,
+      });
+    }
+  }
+
+  function getLightBuffer() {
+    if (lightBuffer) return lightBuffer;
+    lightBuffer = document.createElement('canvas');
+    lightBuffer.width = VIEW_W;
+    lightBuffer.height = VIEW_H;
+    return lightBuffer;
+  }
+
+  function drawTorches() {
+    if (!run) return;
+    const time = run.time;
+    for (let index = 0; index < TORCHES.length; index += 1) {
+      const torch = TORCHES[index];
+      const flicker = Math.round((Math.sin(time * 11 + index * 2.3) * 0.5 + 0.5) * 3);
+
+      ctx.save();
+      // Iron wall bracket.
+      ctx.fillStyle = '#09060f';
+      ctx.fillRect(torch.x - 5, torch.y - 1, 10, 7);
+      ctx.fillStyle = '#3e2825';
+      ctx.fillRect(torch.x - 4, torch.y, 8, 3);
+      ctx.fillStyle = '#805437';
+      ctx.fillRect(torch.x - 3, torch.y + 3, 6, 2);
+      ctx.fillStyle = 'rgba(255, 166, 76, 0.16)';
+      ctx.fillRect(torch.x - 10, torch.y - 14, 20, 22);
+
+      // Pixel flame, animated in three small layers.
+      ctx.fillStyle = '#7a1f31';
+      ctx.fillRect(torch.x - 3, torch.y - 4, 6, 5);
+      ctx.fillRect(torch.x - 2, torch.y - 8 - flicker, 4, 5 + flicker);
+      ctx.fillRect(torch.x - 1, torch.y - 11 - flicker, 2, 4);
+      ctx.fillStyle = '#ff6b35';
+      ctx.fillRect(torch.x - 2, torch.y - 4, 4, 4);
+      ctx.fillRect(torch.x - 1, torch.y - 7 - flicker, 2, 4 + flicker);
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(torch.x - 1, torch.y - 2, 2, 2);
+      ctx.fillRect(torch.x, torch.y - 6 - Math.floor(flicker / 2), 1, 3);
+      ctx.fillStyle = '#fff4d0';
+      ctx.fillRect(torch.x, torch.y - 1, 1, 1);
+      ctx.restore();
+    }
+  }
+
+  function cutLight(g, x, y, radius, strength) {
+    if (radius <= 0) return;
+    const grad = g.createRadialGradient(x, y, radius * 0.04, x, y, radius);
+    grad.addColorStop(0, `rgba(0, 0, 0, ${strength})`);
+    grad.addColorStop(0.48, `rgba(0, 0, 0, ${strength * 0.62})`);
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = grad;
+    g.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+
+  function addScreenGlow(x, y, radius, rgb, alpha) {
+    if (radius <= 0 || alpha <= 0) return;
+    const grad = ctx.createRadialGradient(x, y, radius * 0.04, x, y, radius);
+    grad.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+    grad.addColorStop(0.5, `rgba(${rgb}, ${alpha * 0.45})`);
+    grad.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+
+  function drawLighting() {
+    if (!run) return;
+    const time = run.time;
+    const buffer = getLightBuffer();
+    const g = buffer.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, VIEW_W, VIEW_H);
+    g.fillStyle = 'rgba(5, 3, 12, 0.56)';
+    g.fillRect(0, 0, VIEW_W, VIEW_H);
+    g.globalCompositeOperation = 'destination-out';
+
+    for (let index = 0; index < TORCHES.length; index += 1) {
+      const torch = TORCHES[index];
+      const flicker = Math.sin(time * 13 + index * 2.1) * 0.5 + Math.sin(time * 7 + index) * 0.5;
+      cutLight(g, torch.x, torch.y + 6, 132 + flicker * 10, 0.96);
+    }
+    cutLight(g, run.player.x, run.player.y, 148 + Math.sin(time * 3.4) * 4, 0.86);
+    if (boss && !boss.dead) cutLight(g, boss.x, boss.y, boss.phase === 2 ? 200 : 176, 0.82);
+    cutLight(g, ROOM_CENTER.x, ROOM_CENTER.y, 116 + Math.sin(time * 2.2) * 5, 0.56);
+
+    g.globalCompositeOperation = 'source-over';
+    ctx.drawImage(buffer, 0, 0);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let index = 0; index < TORCHES.length; index += 1) {
+      const torch = TORCHES[index];
+      const flicker = 0.86 + 0.14 * Math.sin(time * 9 + index * 1.9);
+      addScreenGlow(torch.x, torch.y + 8, 104, '255, 139, 65', 0.2 * flicker);
+    }
+    addScreenGlow(run.player.x, run.player.y - 4, 96, '92, 226, 255', 0.11);
+    addScreenGlow(ROOM_CENTER.x, ROOM_CENTER.y, 92, '146, 92, 255', 0.12 + Math.sin(time * 2.2) * 0.02);
+    if (boss && !boss.dead) {
+      addScreenGlow(boss.x, boss.y + 8, 118, boss.phase === 2 ? '255, 67, 101' : '191, 115, 255', boss.phase === 2 ? 0.16 : 0.08);
+    }
+    ctx.restore();
+  }
+
+  function drawAmbientMotes() {
+    if (!run) return;
+    const time = run.time;
+    ctx.save();
+    for (const mote of ambientMotes) {
+      const drift = Math.sin(time * 0.5 + mote.phase) * mote.drift;
+      const rise = (time * mote.speed + mote.phase * 23) % 132;
+      const x = Math.round(mote.x + drift);
+      const y = Math.round(ROOM_Y + 60 + rise);
+      const alpha = 0.16 + 0.18 * (0.5 + 0.5 * Math.sin(time * 1.9 + mote.phase));
+      ctx.fillStyle = mote.warm ? `rgba(255, 207, 130, ${alpha})` : `rgba(151, 235, 255, ${alpha})`;
+      ctx.fillRect(x, y, mote.size, mote.size);
+    }
+
+    // A few embers lift off each torch.
+    for (let index = 0; index < TORCHES.length; index += 1) {
+      const torch = TORCHES[index];
+      for (let j = 0; j < 3; j += 1) {
+        const progress = (time * 0.42 + j * 0.33 + index * 0.17) % 1;
+        const x = Math.round(torch.x + Math.sin(time * 2.1 + j * 5 + index) * (5 + progress * 7));
+        const y = Math.round(torch.y - 7 - progress * 34);
+        ctx.fillStyle = `rgba(255, ${Math.round(150 + j * 26)}, 70, ${(1 - progress) * 0.65})`;
+        ctx.fillRect(x, y, j === 1 ? 2 : 1, j === 1 ? 2 : 1);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawBossPhaseWarning(bossEnemy) {
+    if (!bossEnemy || bossEnemy.warnTime <= 0) return;
+    const progress = clamp(1 - bossEnemy.warnTime / 0.9, 0, 1);
+    const pulse = 0.5 + 0.5 * Math.sin(run.time * 34);
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 82, 112, ${0.55 + pulse * 0.4})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(bossEnemy.x, bossEnemy.y + 22, 30 + progress * 18 + pulse * 2, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 221, 133, ${0.35 + pulse * 0.3})`;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(bossEnemy.x, bossEnemy.y + 22, 24 + progress * 12, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (i / 8) * TAU + run.time * 1.2;
+      const px = bossEnemy.x + Math.cos(angle) * (40 + progress * 8);
+      const py = bossEnemy.y + 22 + Math.sin(angle) * (18 + progress * 4);
+      ctx.fillStyle = i % 2 === 0 ? '#ffd66b' : '#ff6b8a';
+      ctx.fillRect(Math.round(px) - 1, Math.round(py) - 1, 3, 3);
+    }
+    ctx.restore();
   }
 
   // ---------------------------------------------------------------------------
@@ -1905,72 +2240,108 @@
 
   function drawEnemy(enemy) {
     const isBoss = enemy.isBoss;
-    const bob = isBoss
-      ? Math.sin(enemy.anim * 2) * 1.5
-      : enemy.type === 'bat'
-        ? Math.sin(enemy.anim * 7 + enemy.seed) * 2.2
-        : -Math.abs(Math.sin(enemy.anim * 4 + enemy.seed)) * 2.4;
-
-    drawShadow(
-      enemy.x,
-      enemy.y + (isBoss ? 20 : enemy.type === 'bat' ? 8 : 7),
-      isBoss ? 20 : 6,
-      isBoss ? 7 : 2.5,
-      0.36
-    );
+    const player = run ? run.player : null;
+    const flipX = Boolean(player && player.x > enemy.x);
 
     if (isBoss) {
-      drawSpriteAt(enemy.tile, enemy.x, enemy.y + bob, 3);
+      const frameRate = enemy.phase === 2 ? 10 : 7;
+      const attacking = enemy.dashTime > 0 || enemy.castTime > 0 || enemy.warnTime > 0;
+      const animation = attacking ? 'run' : 'idle';
+      const key = characterFrame('big_demon', animation, enemy.anim * frameRate + enemy.seed);
+      const bob = Math.sin(enemy.anim * 2.6) * 1.5;
+      const footY = enemy.y + 28 + bob;
+      const alpha = enemy.warnTime > 0 ? 0.78 + 0.22 * Math.sin(run.time * 26) : 1;
+
+      if (enemy.phase === 2) {
+        const pulse = 0.5 + 0.5 * Math.sin(run.time * 5);
+        fillPixelEllipse(ctx, enemy.x, enemy.y + 24, 34 + pulse * 4, 12, 'rgba(255, 74, 112, 0.24)');
+        fillPixelEllipse(ctx, enemy.x, enemy.y + 23, 24 + pulse * 3, 8, 'rgba(255, 126, 92, 0.28)');
+      }
+
+      drawShadow(enemy.x, enemy.y + 26, 25, 7.5, 0.5);
+      drawArtAt(key, enemy.x, footY, 2, flipX, alpha);
       if (enemy.flash > 0) {
-        drawTintAt(enemy.tile, enemy.x, enemy.y + bob, 3, '#ffffff', Math.min(0.85, enemy.flash * 4));
+        drawArtTintAt(key, enemy.x, footY, 2, '#ffffff', Math.min(0.85, enemy.flash * 3.2), flipX);
+      }
+      if (enemy.warnTime > 0) {
+        drawArtTintAt(key, enemy.x, footY, 2, '#ff6b8a', 0.16 + 0.14 * Math.sin(run.time * 26), flipX);
       }
       if (enemy.castTime > 0) {
-        drawText('!', enemy.x, enemy.y - 36, { size: 18, weight: '900', align: 'center', color: '#ff7d95' });
+        drawText('!', enemy.x, enemy.y - 54, { size: 24, weight: '900', align: 'center', color: '#ff9bb0' });
       }
       return;
     }
 
-    drawSpriteAt(enemy.tile, enemy.x, enemy.y + bob, 1);
+    const artName = CHARACTER_ART[enemy.type] || 'swampy';
+    const isBat = enemy.type === 'bat';
+    const frameRate = isBat ? 9 : 5;
+    const key = characterFrame(artName, 'run', enemy.anim * frameRate + enemy.seed);
+    const bob = isBat
+      ? Math.sin(enemy.anim * 9 + enemy.seed) * 2.2
+      : -Math.abs(Math.sin(enemy.anim * 5 + enemy.seed)) * 2.2;
+    const footY = enemy.y + (isBat ? 12 : 8) + bob;
+
+    drawShadow(enemy.x, enemy.y + (isBat ? 10 : 8), isBat ? 5.5 : 7, isBat ? 2 : 2.7, isBat ? 0.32 : 0.42);
+    drawArtAt(key, enemy.x, footY, 1, flipX);
     if (enemy.flash > 0) {
-      drawTintAt(enemy.tile, enemy.x, enemy.y + bob, 1, '#ffffff', Math.min(0.85, enemy.flash * 4.5));
+      drawArtTintAt(key, enemy.x, footY, 1, '#ffffff', Math.min(0.85, enemy.flash * 4.5), flipX);
     }
 
     if (enemy.hp < enemy.maxHp) {
-      const width = 18;
+      const width = 20;
       const x = Math.round(enemy.x - width / 2);
-      const y = Math.round(enemy.y - enemy.r - 10);
+      const y = Math.round(enemy.y - (isBat ? 25 : 19));
       ctx.save();
-      ctx.fillStyle = 'rgba(8, 6, 16, 0.8)';
-      ctx.fillRect(x - 1, y - 1, width + 2, 4);
+      ctx.fillStyle = 'rgba(7, 5, 14, 0.9)';
+      ctx.fillRect(x - 2, y - 2, width + 4, 6);
+      ctx.fillStyle = '#3a1a44';
+      ctx.fillRect(x, y, width, 2);
       ctx.fillStyle = '#ff6b8a';
-      ctx.fillRect(x, y, Math.max(1, width * clamp(enemy.hp / enemy.maxHp, 0, 1)), 2);
+      ctx.fillRect(x, y, Math.max(1, Math.round(width * clamp(enemy.hp / enemy.maxHp, 0, 1))), 2);
       ctx.restore();
     }
   }
 
   function drawPlayer() {
     const player = run.player;
+    const flipX = player.aimX > 0.05;
+    const body = playerArtBody(player);
+    const key = characterFrame('wizzard_m', body.animation, body.frame);
+    const footY = player.y + 10;
 
     for (const trail of player.trail) {
-      drawTintAt(TILES.player, trail.x, trail.y, 1, '#8af7ff', (trail.life / 0.16) * 0.32);
+      drawArtTintAt(
+        trail.key || characterFrame('wizzard_m', 'run', 0),
+        trail.x,
+        trail.y + 10,
+        1,
+        '#78f6ff',
+        (trail.life / 0.16) * 0.34,
+        trail.flipX
+      );
     }
 
-    drawShadow(player.x, player.y + 6, 6, 2.5, 0.36);
+    drawShadow(player.x, footY - 1, 7, 2.6, 0.48);
 
     const blinking = player.dashTime <= 0 && player.invuln > 0;
     const alpha = blinking ? 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(run.time * 45)) : 1;
 
     ctx.save();
     ctx.globalAlpha = alpha;
-    drawSpriteAt(TILES.player, player.x, player.y, 1);
+    drawArtAt(key, player.x, footY, 1, flipX);
     if (player.flash > 0 && !blinking) {
-      drawTintAt(TILES.player, player.x, player.y, 1, '#ffffff', Math.min(0.8, player.flash * 4));
+      drawArtTintAt(key, player.x, footY, 1, '#ffffff', Math.min(0.8, player.flash * 4), flipX);
     }
     ctx.restore();
 
     ctx.save();
     ctx.fillStyle = 'rgba(138, 247, 255, 0.95)';
-    ctx.fillRect(Math.round(player.x + player.aimX * 9) - 1, Math.round(player.y + player.aimY * 9) - 1, 2, 2);
+    ctx.fillRect(
+      Math.round(player.x + player.aimX * 11) - 1,
+      Math.round(player.y - 3 + player.aimY * 11) - 1,
+      2,
+      2
+    );
     ctx.restore();
   }
 
@@ -1978,29 +2349,24 @@
     for (const bullet of bullets) {
       const isPlayer = bullet.team === 'player';
       const color = bullet.color;
+      const x = Math.round(bullet.x);
+      const y = Math.round(bullet.y);
+      const size = Math.max(3, Math.round(bullet.r * 2));
+      const half = Math.floor(size / 2);
       ctx.save();
-      ctx.globalAlpha = 0.26;
+      ctx.globalAlpha = 0.24;
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(bullet.x, bullet.y, bullet.r * 2.2, 0, TAU);
+      ctx.arc(x, y, bullet.r * 2.2, 0, TAU);
       ctx.fill();
 
       ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(5, 3, 10, 0.92)';
+      ctx.fillRect(x - half - 1, y - half - 1, size + 2, size + 2);
       ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(bullet.x, bullet.y, bullet.r, 0, TAU);
-      ctx.fill();
-
-      if (isPlayer) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-        ctx.fillRect(Math.round(bullet.x) - 1, Math.round(bullet.y) - 1, 2, 2);
-      } else {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(bullet.x, bullet.y, bullet.r - 0.5, 0, TAU);
-        ctx.stroke();
-      }
+      ctx.fillRect(x - half, y - half, size, size);
+      ctx.fillStyle = isPlayer ? '#fff8dc' : 'rgba(255, 244, 244, 0.9)';
+      ctx.fillRect(x - 1, y - 1, 2, 2);
       ctx.restore();
     }
   }
@@ -2070,6 +2436,9 @@
     ctx.globalAlpha = 1;
 
     ctx.drawImage(roomBg, ROOM_X, ROOM_Y);
+    drawTorches();
+    drawLighting();
+    drawAmbientMotes();
 
     const room = currentRoom();
     if (room.type === 'rest') drawRestAltar();
@@ -2077,50 +2446,49 @@
     if (room.type === 'chest') drawChest();
     drawCoins();
 
-    if (boss && !boss.dead) drawBossTelegraph(boss);
-
-    for (const enemy of enemies) {
-      if (!enemy.dead) drawEnemy(enemy);
+    if (boss && !boss.dead) {
+      drawBossTelegraph(boss);
+      drawBossPhaseWarning(boss);
     }
 
-    drawPlayer();
+    const actors = enemies.filter((enemy) => !enemy.dead).map((enemy) => ({
+      y: enemy.y,
+      draw: () => drawEnemy(enemy),
+    }));
+    actors.push({ y: run.player.y, draw: drawPlayer });
+    actors.sort((a, b) => a.y - b.y);
+    for (const actor of actors) actor.draw();
+
     drawBullets();
     drawParticles();
     drawDamageNumbers();
   }
 
   function drawHeart(x, y, full) {
-    const pattern = ['0110110', '1111111', '1111111', '1111111', '0111110', '0011100', '0001000'];
-    // Drop shadow first.
-    ctx.fillStyle = 'rgba(3, 2, 8, 0.65)';
-    for (let row = 0; row < pattern.length; row += 1) {
-      for (let col = 0; col < pattern[row].length; col += 1) {
-        if (pattern[row][col] === '1') ctx.fillRect(x + col * 2 + 1, y + row * 2 + 1, 2, 2);
-      }
-    }
-    ctx.fillStyle = full ? '#ff5c7a' : '#392444';
-    for (let row = 0; row < pattern.length; row += 1) {
-      for (let col = 0; col < pattern[row].length; col += 1) {
-        if (pattern[row][col] === '1') ctx.fillRect(x + col * 2, y + row * 2, 2, 2);
-      }
-    }
-    if (full) {
-      ctx.fillStyle = '#ffc0cb';
-      ctx.fillRect(x + 2, y + 2, 2, 2);
-      ctx.fillRect(x + 4, y + 2, 2, 2);
-    }
+    const key = full ? 'ui_heart_full' : 'ui_heart_empty';
+    const image = ART[key];
+    if (!image) return;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(image, Math.round(x), Math.round(y));
+    ctx.restore();
   }
 
   function drawDiamond(x, y, radius, color) {
+    const r = Math.round(radius);
     ctx.save();
+    ctx.fillStyle = 'rgba(5, 3, 10, 0.92)';
+    for (let dy = -r - 1; dy <= r + 1; dy += 1) {
+      const width = (r + 1 - Math.abs(dy)) * 2;
+      if (width > 0) ctx.fillRect(Math.round(x - width / 2), Math.round(y + dy), width, 1);
+    }
     ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(x, y - radius);
-    ctx.lineTo(x + radius, y);
-    ctx.lineTo(x, y + radius);
-    ctx.lineTo(x - radius, y);
-    ctx.closePath();
-    ctx.fill();
+    for (let dy = -r; dy <= r; dy += 1) {
+      const width = (r - Math.abs(dy)) * 2;
+      if (width > 0) ctx.fillRect(Math.round(x - width / 2), Math.round(y + dy), width, 1);
+    }
+    ctx.fillStyle = '#fff3c4';
+    ctx.fillRect(Math.round(x) - 1, Math.round(y) - Math.max(1, r - 2), 1, 2);
     ctx.restore();
   }
 
@@ -2129,20 +2497,36 @@
     if (!room) return;
 
     ctx.save();
-    // Top strip.
-    ctx.fillStyle = 'rgba(8, 6, 16, 0.93)';
+    // Top rail: hard-edged strips, tiny corner studs, no blur.
+    ctx.fillStyle = '#07050d';
     ctx.fillRect(0, 0, VIEW_W, HUD_H);
-    ctx.fillStyle = 'rgba(240, 199, 106, 0.5)';
-    ctx.fillRect(0, HUD_H - 1, VIEW_W, 1);
+    ctx.fillStyle = '#0d0918';
+    for (let x = 0; x < VIEW_W; x += 16) ctx.fillRect(x, 0, 8, 2);
+    ctx.fillStyle = '#241838';
+    ctx.fillRect(0, 4, VIEW_W, 24);
+    ctx.fillStyle = '#2c1e47';
+    ctx.fillRect(0, HUD_H - 4, VIEW_W, 2);
+    ctx.fillStyle = '#6c519a';
+    ctx.fillRect(0, HUD_H - 2, VIEW_W, 1);
+    ctx.fillStyle = '#e8bd63';
+    ctx.fillRect(0, HUD_H - 6, 4, 2);
+    ctx.fillRect(4, HUD_H - 4, 2, 2);
+    ctx.fillRect(VIEW_W - 4, HUD_H - 6, 4, 2);
+    ctx.fillRect(VIEW_W - 6, HUD_H - 4, 2, 2);
 
-    const heartX = 14;
+    const heartX = 12;
+    ctx.fillStyle = 'rgba(8, 6, 15, 0.82)';
+    ctx.fillRect(heartX - 3, 4, run.maxHp * 16 + 6, 24);
+    ctx.fillStyle = '#3a2a5d';
+    ctx.fillRect(heartX - 3, 4, run.maxHp * 16 + 6, 1);
+    ctx.fillRect(heartX - 3, 27, run.maxHp * 16 + 6, 1);
     for (let i = 0; i < run.maxHp; i += 1) {
-      drawHeart(heartX + i * 16, 9, i < run.hp);
+      drawHeart(heartX + i * 16, 8, i < run.hp);
     }
 
     const coinX = heartX + run.maxHp * 16 + 9;
     drawDiamond(coinX + 4, 16, 4, '#ffd66b');
-    drawText(String(run.coins), coinX + 12, 16, { size: 11, weight: '700', color: '#ffe19a' });
+    drawText(String(run.coins), coinX + 12, 16, { size: 12, weight: '700', color: '#ffe19a' });
 
     drawText(`${run.roomIndex + 1}/${ROOMS.length} · ${room.title}`, 320, 16, {
       size: 11,
@@ -2152,20 +2536,37 @@
     });
     drawText(formatTime(run.time), 624, 16, { size: 12, weight: '700', align: 'right', color: '#d9ceef' });
 
-    // Bottom strip backdrop.
-    const grad = ctx.createLinearGradient(0, 302, 0, 360);
-    grad.addColorStop(0, 'rgba(8, 6, 16, 0)');
-    grad.addColorStop(0.35, 'rgba(8, 6, 16, 0.65)');
-    grad.addColorStop(1, 'rgba(8, 6, 16, 0.92)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 302, VIEW_W, 58);
-    ctx.fillStyle = 'rgba(240, 199, 106, 0.28)';
-    ctx.fillRect(0, 304, VIEW_W, 1);
+    // Bottom strip: banded darkening instead of a soft gradient.
+    for (let band = 0; band < 8; band += 1) {
+      ctx.fillStyle = `rgba(7, 5, 14, ${0.12 + band * 0.105})`;
+      ctx.fillRect(0, 302 + band * 3, VIEW_W, 3);
+    }
+    ctx.fillStyle = 'rgba(7, 5, 14, 0.93)';
+    ctx.fillRect(0, 326, VIEW_W, 34);
+    ctx.fillStyle = '#2c1e47';
+    ctx.fillRect(0, 326, VIEW_W, 2);
+    ctx.fillStyle = '#6c519a';
+    ctx.fillRect(0, 328, VIEW_W, 1);
+    ctx.fillStyle = '#e8bd63';
+    ctx.fillRect(0, 329, 8, 1);
+    ctx.fillRect(VIEW_W - 8, 329, 8, 1);
 
-    // Weapon information (bottom-left).
+    // Weapon information (bottom-left) with a real pixel icon box.
     const weapon = WEAPONS[run.weapons[run.weaponIndex]];
-    drawText(run.weapons.length > 1 ? '武器 · Q 切换' : '武器', 16, 320, { size: 10, color: '#a99cc0' });
-    drawText(weapon.name, 16, 339, { size: 14, weight: '800', color: weapon.color });
+    const weaponKey = { staff: 'weapon_green_magic_staff', scatter: 'weapon_baton_with_spikes' }[weapon.id];
+    ctx.fillStyle = '#09060f';
+    ctx.fillRect(10, 314, 32, 36);
+    ctx.fillStyle = '#1c1430';
+    ctx.fillRect(12, 316, 28, 32);
+    ctx.fillStyle = '#3f2d61';
+    ctx.fillRect(12, 316, 28, 1);
+    ctx.fillRect(12, 316, 1, 32);
+    ctx.fillStyle = '#0b0715';
+    ctx.fillRect(12, 347, 28, 1);
+    ctx.fillRect(39, 316, 1, 32);
+    if (weaponKey) drawArtAt(weaponKey, 26, 346, 1, false);
+    drawText(run.weapons.length > 1 ? '武器 · Q 切换' : '武器', 48, 320, { size: 10, color: '#a99cc0' });
+    drawText(weapon.name, 48, 339, { size: 14, weight: '800', color: weapon.color });
 
     // Dash information (bottom-right).
     drawText('空格 冲刺', 624, 320, { size: 10, align: 'right', color: '#a99cc0' });
@@ -2179,31 +2580,55 @@
     });
     const meterW = 72;
     const meterX = 624 - meterW;
-    const meterY = 349;
-    ctx.fillStyle = 'rgba(40, 30, 62, 0.9)';
-    ctx.fillRect(meterX, meterY, meterW, 3);
-    ctx.fillStyle = dashReady ? '#8af7ff' : '#ffd66b';
-    ctx.fillRect(meterX, meterY, meterW * clamp(1 - run.player.dashCd / dashTotal, 0, 1), 3);
+    const meterY = 346;
+    const dashFill = clamp(1 - run.player.dashCd / dashTotal, 0, 1);
+    ctx.fillStyle = '#08050f';
+    ctx.fillRect(meterX - 2, meterY - 2, meterW + 4, 8);
+    for (let segment = 0; segment < 8; segment += 1) {
+      const sx = meterX + segment * 9;
+      ctx.fillStyle = '#2a1f43';
+      ctx.fillRect(sx, meterY, 8, 4);
+      if (dashFill > segment / 8) {
+        ctx.fillStyle = dashReady ? '#8af7ff' : '#ffd66b';
+        ctx.fillRect(sx, meterY, 8, 4);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.fillRect(sx, meterY, 8, 1);
+      }
+    }
 
-    // Boss health bar.
+    // Boss health bar: a chunky pixel frame with notched ends.
     if (boss && !boss.dead) {
-      const barW = 240;
+      const barW = 236;
       const barX = 320 - barW / 2;
       const label = boss.phase === 2 ? '深渊看守 · 狂暴' : '深渊看守';
+      const ratio = clamp(boss.hp / boss.maxHp, 0, 1);
       drawText(label, 320, 320, {
         size: 11,
         weight: '800',
         align: 'center',
         color: boss.phase === 2 ? '#ff8da4' : '#e3c9ff',
       });
-      ctx.fillStyle = 'rgba(8, 6, 16, 0.9)';
-      ctx.fillRect(barX - 1, 329, barW + 2, 10);
-      ctx.fillStyle = '#2c2042';
-      ctx.fillRect(barX, 330, barW, 8);
+      ctx.fillStyle = '#07050d';
+      ctx.fillRect(barX - 4, 328, barW + 8, 14);
+      ctx.fillStyle = '#0c0816';
+      ctx.fillRect(barX - 2, 330, barW + 4, 10);
+      ctx.fillStyle = '#3a2a5d';
+      ctx.fillRect(barX - 2, 330, barW + 4, 1);
+      ctx.fillRect(barX - 2, 339, barW + 4, 1);
+      ctx.fillStyle = '#241a3a';
+      ctx.fillRect(barX, 333, barW, 5);
       ctx.fillStyle = boss.phase === 2 ? '#ff5c7a' : '#b184ff';
-      ctx.fillRect(barX, 330, barW * clamp(boss.hp / boss.maxHp, 0, 1), 8);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-      ctx.fillRect(barX, 330, barW * clamp(boss.hp / boss.maxHp, 0, 1), 2);
+      const filledW = Math.round(barW * ratio);
+      ctx.fillRect(barX, 333, filledW, 5);
+      ctx.fillStyle = boss.phase === 2 ? '#ffa0b2' : '#e3c9ff';
+      ctx.fillRect(barX, 333, filledW, 1);
+      ctx.fillStyle = 'rgba(9, 6, 16, 0.56)';
+      for (let x = barX + 12; x < barX + barW; x += 24) ctx.fillRect(x, 333, 1, 5);
+      ctx.fillStyle = '#ffd66b';
+      ctx.fillRect(barX - 4, 330, 2, 2);
+      ctx.fillRect(barX + barW + 2, 330, 2, 2);
+      ctx.fillRect(barX - 4, 338, 2, 2);
+      ctx.fillRect(barX + barW + 2, 338, 2, 2);
     }
 
     ctx.restore();
@@ -2218,36 +2643,56 @@
 
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = 'rgba(8, 6, 16, 0.84)';
+    ctx.fillStyle = '#06040b';
+    ctx.fillRect(146, 50, 348, 48);
+    ctx.fillStyle = 'rgba(12, 9, 22, 0.94)';
     ctx.fillRect(150, 54, 340, 40);
-    ctx.fillStyle = 'rgba(240, 199, 106, 0.5)';
-    ctx.fillRect(150, 54, 340, 1);
-    ctx.fillRect(150, 93, 340, 1);
-    drawText(banner.title, 320, 68, { size: 13, weight: '800', align: 'center', color: '#ffe19a', shadow: false });
-    drawText(banner.sub, 320, 84, { size: 10, weight: '600', align: 'center', color: '#d6c9ef', shadow: false });
+    ctx.fillStyle = '#3b2960';
+    ctx.fillRect(150, 54, 340, 2);
+    ctx.fillRect(150, 54, 2, 40);
+    ctx.fillRect(488, 54, 2, 40);
+    ctx.fillRect(150, 92, 340, 2);
+    ctx.fillStyle = '#e8bd63';
+    ctx.fillRect(150, 54, 8, 2);
+    ctx.fillRect(482, 54, 8, 2);
+    ctx.fillRect(150, 92, 8, 2);
+    ctx.fillRect(482, 92, 8, 2);
+    ctx.fillRect(176, 73, 5, 2);
+    ctx.fillRect(459, 73, 5, 2);
+    drawText(banner.title, 320, 68, { size: 14, weight: '800', align: 'center', color: '#ffe19a', shadow: true });
+    drawText(banner.sub, 320, 84, { size: 10, weight: '600', align: 'center', color: '#d6c9ef', shadow: true });
     ctx.restore();
   }
 
   function drawCrosshair() {
     const mx = Math.round(input.mouse.x);
     const my = Math.round(input.mouse.y);
+    const dark = 'rgba(4, 3, 10, 0.92)';
+    const cyan = '#8af7ff';
+    const bars = [
+      [mx - 10, my - 1, 5, 2],
+      [mx + 5, my - 1, 5, 2],
+      [mx - 1, my - 10, 2, 5],
+      [mx - 1, my + 5, 2, 5],
+    ];
+    const corners = [
+      [mx - 13, my - 6, 2, 2],
+      [mx + 11, my - 6, 2, 2],
+      [mx - 13, my + 4, 2, 2],
+      [mx + 11, my + 4, 2, 2],
+    ];
     ctx.save();
-    ctx.strokeStyle = 'rgba(138, 247, 255, 0.9)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(mx, my, 7, 0, TAU);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(mx - 11, my);
-    ctx.lineTo(mx - 4, my);
-    ctx.moveTo(mx + 4, my);
-    ctx.lineTo(mx + 11, my);
-    ctx.moveTo(mx, my - 11);
-    ctx.lineTo(mx, my - 4);
-    ctx.moveTo(mx, my + 4);
-    ctx.lineTo(mx, my + 11);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    for (const [x, y, w, h] of [...bars, ...corners]) {
+      ctx.fillStyle = dark;
+      ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    }
+    ctx.fillStyle = cyan;
+    for (const [x, y, w, h] of bars) ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#e9feff';
+    for (const [x, y, w, h] of corners) ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = dark;
+    ctx.fillRect(mx - 2, my - 2, 5, 5);
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(mx - 1, my - 1, 2, 2);
     ctx.restore();
   }
@@ -2543,10 +2988,72 @@
     render();
   }
 
+  function loadArt() {
+    const names = [];
+    for (const character of ['wizzard_m', 'big_demon', 'swampy', 'chort']) {
+      for (const animation of ['idle', 'run']) {
+        for (let frame = 0; frame < 4; frame += 1) names.push(`${character}_${animation}_anim_f${frame}`);
+      }
+    }
+    for (let i = 1; i <= 8; i += 1) names.push(`floor_${i}`);
+
+    names.push(
+      'wall_mid',
+      'wall_top_left',
+      'wall_top_mid',
+      'wall_top_right',
+      'wall_left',
+      'wall_right',
+      'wall_banner_blue',
+      'wall_banner_red',
+      'wall_column_top',
+      'wall_column_mid',
+      'ui_heart_full',
+      'ui_heart_empty',
+      'ui_heart_half',
+      'weapon_red_magic_staff',
+      'weapon_green_magic_staff',
+      'weapon_baton_with_spikes',
+      'weapon_regular_sword'
+    );
+
+    return Promise.all(
+      names.map(
+        (name) =>
+          new Promise((resolve, reject) => {
+            const image = new Image();
+            image.addEventListener(
+              'load',
+              () => {
+                ART[name] = image;
+                resolve();
+              },
+              { once: true }
+            );
+            image.addEventListener('error', () => reject(new Error(`Failed to load assets/0x72/${name}.png`)), { once: true });
+            image.src = `assets/0x72/${name}.png`;
+          })
+      )
+    );
+  }
+
+  function loadPixelFont() {
+    if (!document.fonts || typeof document.fonts.load !== 'function') return Promise.resolve();
+    return Promise.all([
+      document.fonts.load('400 12px "Fusion Pixel 12"', '微光地牢'),
+      document.fonts.load('700 12px "Fusion Pixel 12"', '微光地牢'),
+      document.fonts.load('800 24px "Fusion Pixel 12"', '微光地牢'),
+    ])
+      .then(() => document.fonts.ready)
+      .catch(() => {});
+  }
+
   function boot() {
+    fontReady = Boolean(document.fonts && typeof document.fonts.check === 'function' && document.fonts.check('12px "Fusion Pixel 12"', '微光地牢'));
     sheetReady = true;
     roomBg = buildRoomBackground();
     buildBackdropStars();
+    buildAmbientDust();
     fitStage();
     updateMuteLabels();
     updateBestLine();
@@ -2556,11 +3063,11 @@
     window.requestAnimationFrame(frame);
   }
 
-  function handleImageError() {
+  function handleImageError(error) {
     ui.start.textContent = '素材加载失败';
-    ui.bestLine.textContent = '无法载入 assets/tilemap_packed.png，请检查文件是否完整。';
+    ui.bestLine.textContent = '无法载入像素素材或字体，请检查 assets 目录是否完整。';
     // eslint-disable-next-line no-console
-    console.error('Failed to load CC0 tilemap.');
+    console.error('Failed to load visual assets:', error ? error.message : 'unknown error');
   }
 
   function init() {
@@ -2572,9 +3079,13 @@
     attachEvents();
     attachDebug();
 
-    img.addEventListener('load', boot, { once: true });
-    img.addEventListener('error', handleImageError, { once: true });
-    img.src = 'assets/tilemap_packed.png';
+    const tilePromise = new Promise((resolve, reject) => {
+      img.addEventListener('load', resolve, { once: true });
+      img.addEventListener('error', () => reject(new Error('Failed to load assets/tilemap_packed.png')), { once: true });
+      img.src = 'assets/tilemap_packed.png';
+    });
+
+    Promise.all([tilePromise, loadArt(), loadPixelFont()]).then(boot).catch(handleImageError);
   }
 
   init();

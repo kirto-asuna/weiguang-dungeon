@@ -1,0 +1,28 @@
+16x16 DungeonTileset II
+======================
+
+Author: Robert Norenberg (0x72)
+Original source: https://0x72.itch.io/dungeontileset-ii
+License: CC0 1.0 Universal (Public Domain Dedication)
+License text: https://creativecommons.org/publicdomain/zero/1.0/
+
+The asset pack page states that the tileset can be used for any purpose under CC0;
+attribution is not required. This project credits the author voluntarily.
+
+Downloaded frames
+-----------------
+The cropped character, enemy, floor, wall, prop, heart and weapon frame PNGs in
+this directory were retrieved from the public mirror repository:
+https://github.com/lewiji/MagicMissile
+
+Only the CC0 pixel-art assets are used. No source code from that mirror is used
+by this project.
+
+Files used in this project are selected frames from the DungeonTileset II pack:
+- wizzard_m, swampy, chort, big_demon (idle/run animations)
+- floor_*, wall_*, wall_banner_*, walls, doors_floors, skull, crate
+- ui_heart_*, weapon_green_magic_staff, weapon_baton_with_spikes
+
+The title background in assets/title-bg.png is composed by this project from
+these CC0 frames plus project-drawn rectangles/lighting; it is not a copy of
+the pack's original promotional banner.
