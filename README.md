@@ -81,7 +81,7 @@ node tools/smoke-test.mjs
 
 烟测会打开 `?debug=1` 的页面，自动验证：v0.5 标题与像素背景、Fusion Pixel 字体、三关结构、火灵/冰灵的前摇与元素弹、灼烧与冰缓数值、E 技能伤害与击杀返还冷却、落雷预告圈、Boss 280 HP 与二阶段、通关/失败/暂停/重开、刷新后最佳时间保留，以及无 JavaScript 异常、控制台错误或 HTTP ≥400 响应。烟测只用于验证流程与机制，不替代真人试玩。
 
-2026-12-29 本地无头 Edge 运行 v0.5 烟测：**52 项 PASS，`ALL CHECKS PASSED`，exit 0**。线上冷启动复测结果见 [v0.5 说明](docs/v0.5-三关元素试炼.md)。验收截图共 10 张，位于 `screenshots/`。
+2026-12-29 本地无头 Edge 运行 v0.5 烟测：**52 项 PASS，`ALL CHECKS PASSED`，exit 0**。随后对 GitHub Pages（构建提交 `d55d581`）用 `TEST_URL` 做冷启动复测，同样 **52 项 PASS，`ALL CHECKS PASSED`，exit 0**；详细结果见 [v0.5 说明](docs/v0.5-三关元素试炼.md)。验收截图共 10 张，位于 `screenshots/`。
 
 ## AI 如何参与
 
@@ -136,8 +136,9 @@ weiguang-dungeon/
 └─ .nojekyll
 ```
 
-## 历史版本
+## 版本
 
+- **v0.5 三关元素试炼**：当前 `main` 分支（标签 [`v0.5-elements`](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.5-elements)），三关推进、火灵/冰灵元素攻击、Boss 落雷与「星辉新星」主动技能。
 - **v0.4 像素视觉升级**：标签 [`v0.4-pixel`](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.4-pixel)，在 v0.3 单关流程上替换 0x72 像素美术、程序化光影与像素 UI。
 - **v0.3 单关 Boss Demo**：标签 [`v0.3-demo`](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.3-demo)，把六房流程裁剪为单房间 Boss 试炼。
 - **v0.2 公开试玩版（六房）**：标签 [`v0.2-beta`](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.2-beta)，含 6 个房间、6 项升级、宝箱、祭坛与传送门；发布复核记录见 [WorkBuddy 上线评审](docs/ai/workbuddy-v0.2-上线评审.md)。

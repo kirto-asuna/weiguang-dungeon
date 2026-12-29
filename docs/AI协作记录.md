@@ -137,5 +137,5 @@
   - 清空战斗房回复 1 点生命；Boss 房通关流程、暂停、失败与最佳时间沿袭 v0.4。
   - 修复两处测试暴露的问题：战斗房清场后 `run.waveActive = false`；胜利副标题断言兼容新纪录文案。
 - **AI 使用**：本版本没有新增 WorkBuddy 或豆包输出；素材仅来自 GitHub 公开的 0x72 CC0 帧与既有 Fusion Pixel 字体。标题/关卡/技能/敌人名称与全部代码由本会话完成。
-- **验证**：`node --check` 通过；本地无头 Edge 烟测 **52 项 PASS、`ALL CHECKS PASSED`、exit 0**（含三关推进、火灵/冰灵弹丸与前摇、灼烧/冰缓、技能及击杀返还、Boss 280 HP 与落雷、刷新后最佳时间）；`screenshots/` 10 张重新生成。线上复测结果见 [v0.5 说明](v0.5-三关元素试炼.md)。
+- **验证**：`node --check` 通过；本地无头 Edge 烟测 **52 项 PASS、`ALL CHECKS PASSED`、exit 0**（含三关推进、火灵/冰灵弹丸与前摇、灼烧/冰缓、技能及击杀返还、Boss 280 HP 与落雷、刷新后最佳时间）；`screenshots/` 10 张重新生成。推送提交 `d55d581` 后对 GitHub Pages 冷启动复测，同样 **52 项 PASS、`ALL CHECKS PASSED`、exit 0**，无 JavaScript 异常、控制台错误或 HTTP ≥400 响应；详见 [v0.5 说明](v0.5-三关元素试炼.md)。
 - **待办**：真人试玩评价难度与手感；跨浏览器与音频听感验证；若后续恢复升级/宝箱等旧代码，需重新评估其与三关流程的兼容性。
