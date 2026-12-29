@@ -4,7 +4,7 @@ title: "[试玩反馈] "
 body:
   - type: markdown
     attributes:
-      value: "感谢试玩《微光地牢》精英、宝箱与大厅天赋（v0.6）。请尽量写清环境、预期和实际结果。"
+      value: "感谢试玩《微光地牢》近战剑与攻速天赋（v0.7）。请尽量写清环境、预期和实际结果。"
   - type: input
     id: environment
     attributes:

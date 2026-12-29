@@ -7,7 +7,7 @@
 - 作者：Robert Norenberg（0x72）
 - 来源：<https://0x72.itch.io/dungeontileset-ii>；本次使用的角色/地形/UI 帧经公开镜像 [`lewiji/MagicMissile`](https://github.com/lewiji/MagicMissile) 取得。
 - 许可证：CC0 1.0 Universal，可自由使用、修改和商用，无需署名；本项目主动署名。说明文件保存在 `assets/0x72/LICENSE-0x72.txt`。
-- 使用范围：v0.4 的主角（`wizzard_m`）、史莱姆（`swampy`）、蝠（`chort`）、Boss（`big_demon`）、地面/墙体/旗帜/火把/法阵装饰、心形图标与武器图标；v0.5 新增火灵（`imp`）与冰灵（`ice_zombie`）的 idle/run 帧。文件均位于 `assets/0x72/`。
+- 使用范围：v0.4 的主角（`wizzard_m`）、史莱姆（`swampy`）、蝠（`chort`）、Boss（`big_demon`）、地面/墙体/旗帜/火把/法阵装饰、心形图标与武器图标；v0.5 新增火灵（`imp`）与冰灵（`ice_zombie`）的 idle/run 帧；v0.7 新增试炼长剑的 HUD 图标（`weapon_golden_sword`）。文件均位于 `assets/0x72/`。
 - 许可证核验来源：0x72 资产页与公开使用说明均标注 CC0；镜像仓库的代码为 MIT，但本项目没有使用其代码，只使用标注为 CC0 的美术帧。
 - 与《元气骑士》的关系：仅把其 Boss 的轮廓、压迫感与预警表现作为设计参考；没有使用其素材、代码或标识。
 
@@ -44,7 +44,7 @@
 
 ### DeepSeek 编程智能体
 
-- 负责 v0.1～v0.6 的代码实现、测试扩展、素材集成、界面设计与仓库文档。
+- 负责 v0.1～v0.7 的代码实现、测试扩展、素材集成、界面设计与仓库文档。
 - 实际改动以仓库提交记录为准；功能通过 `tools/smoke-test.mjs` 验证。
 
 ### WorkBuddy（v5.13.2，Hy4.1 flash）
@@ -93,6 +93,12 @@
 - 三关敌人配置、精英火灵/精英冰灵、结算宝箱、每关三选一加成、大厅金币与永久天赋（生命/移速）的实现、测试与文档均由本会话（DeepSeek 编程智能体）完成。
 - 本版本没有新增 WorkBuddy 或豆包输出；此前 v0.2～v0.4 的 AI 协作记录保留在 `docs/` 中。
 - 只把《元气骑士》每关结束后三选一的节奏作为设计参考，没有使用其素材、代码或标识。
+
+## v0.7 近战剑与攻速天赋
+
+- 本版本新增的外部美术仅 0x72 `weapon_golden_sword.png` 一个 HUD 图标，沿用 `assets/0x72/LICENSE-0x72.txt` 的 CC0 1.0 许可；其余继续使用既有 0x72 与 Fusion Pixel 素材。
+- 大厅三项新天赋（疾速连击/星辉专注/寻宝直觉）、试炼长剑、霜刃近战改造与全部测试文档由本会话（DeepSeek 编程智能体）完成。
+- 本版本没有新增 WorkBuddy 或豆包输出；没有使用《元气骑士》的素材、代码或标识，仅参考其近战与每关成长节奏。
 
 ## 许可证说明
 
