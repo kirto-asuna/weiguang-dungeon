@@ -7,7 +7,7 @@
   const TAU = Math.PI * 2;
   const FONT = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", "SimHei", sans-serif';
   const STEP = 1 / 60;
-  const SETTINGS_KEY = 'microDungeon.v1.settings';
+  const SETTINGS_KEY = 'microDungeon.v3.settings';
 
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
@@ -184,52 +184,16 @@
 
   const ROOMS = [
     {
-      type: 'start',
-      title: '遗迹入口',
-      hint: 'WASD 移动 · 鼠标瞄准 · 左键施法 · 空格冲刺',
-      spawns: [],
-    },
-    {
-      type: 'combat',
-      title: '史莱姆巢穴',
-      hint: '清理全部敌人，开启通路',
+      type: 'boss',
+      title: '深渊王座',
+      hint: '清理先遣怪，击败深渊看守',
       spawns: [
         { type: 'slime', x: 188, y: 124 },
         { type: 'slime', x: 452, y: 124 },
-        { type: 'slime', x: 210, y: 226 },
-        { type: 'slime', x: 430, y: 226 },
+        { type: 'bat', x: 238, y: 196 },
+        { type: 'bat', x: 402, y: 196 },
       ],
-    },
-    {
-      type: 'combat',
-      title: '蝠群回廊',
-      hint: '史莱姆与蝠群混编',
-      spawns: [
-        { type: 'slime', x: 188, y: 120 },
-        { type: 'slime', x: 452, y: 120 },
-        { type: 'bat', x: 176, y: 222 },
-        { type: 'bat', x: 464, y: 222 },
-        { type: 'bat', x: 246, y: 108 },
-        { type: 'bat', x: 394, y: 108 },
-      ],
-    },
-    {
-      type: 'chest',
-      title: '星屑宝库',
-      hint: '打开中央的宝箱，获得第二把武器',
-      spawns: [],
-    },
-    {
-      type: 'rest',
-      title: '微光祭坛',
-      hint: '在祭坛前选择一项祝福',
-      spawns: [],
-    },
-    {
-      type: 'boss',
-      title: '深渊王座',
-      hint: '击败深渊看守，带着微光离开地牢',
-      spawns: [{ type: 'boss', x: 320, y: 146 }],
+      boss: { x: 320, y: 146 },
     },
   ];
 
@@ -567,7 +531,7 @@
       roomIndex: 0,
       hp: 5,
       maxHp: 5,
-      weapons: ['staff'],
+      weapons: ['staff', 'scatter'],
       weaponIndex: 0,
       upgrades: [],
       stats: { damageMult: 1, cooldownMult: 1, dashCdMult: 1 },
@@ -582,6 +546,10 @@
       roomCleared: false,
       chestOpened: false,
       upgradeOptions: [],
+      waveActive: false,
+      bossSpawned: false,
+      bossSpawnTimer: 0,
+      victoryTimer: 0,
       player: createPlayer(),
     };
   }
@@ -679,6 +647,10 @@
     run.roomCleared = false;
     run.chestOpened = false;
     run.upgradeOptions = [];
+    run.waveActive = room.spawns.length > 0;
+    run.bossSpawned = false;
+    run.bossSpawnTimer = 0;
+    run.victoryTimer = 0;
 
     enemies = [];
     bullets = [];
@@ -696,8 +668,9 @@
     }
 
     if (!options.silent) {
-      showBanner(`第 ${index + 1} 间 · ${room.title}`, room.hint, 2.3);
-      announce(`第 ${index + 1} 间，${room.title}`);
+      const bannerTitle = ROOMS.length === 1 ? `最终试炼 · ${room.title}` : `第 ${index + 1} 间 · ${room.title}`;
+      showBanner(bannerTitle, room.hint, 2.3);
+      announce(`${bannerTitle}，${room.hint}`);
     }
   }
 
@@ -782,8 +755,8 @@
     ui.resultTitle.textContent = victory ? '凯旋' : '陨落';
     ui.resultTitle.className = victory ? 'win' : 'lose';
     ui.resultSubtitle.textContent = victory
-      ? (newRecord ? '新的最快通关纪录！' : '你带着微光走出了地牢。')
-      : `你倒在了第 ${run.roomIndex + 1} 间 · ${ROOMS[run.roomIndex].title}。`;
+      ? (newRecord ? '新的最快通关纪录！' : '你击败了深渊看守，单关试炼完成。')
+      : '你倒在了深渊王座。';
 
     ui.resultStats.innerHTML = [
       `<div class="stat"><span>用时</span><strong>${formatTime(run.time)}</strong></div>`,
@@ -1126,9 +1099,9 @@
 
     addBurst(bossEnemy.x, bossEnemy.y, 40, '#ff7a9c');
     addBurst(bossEnemy.x, bossEnemy.y, 20, '#8af7ff');
-    activatePortal(0.75, { announce: false });
-    showBanner('深渊看守已倒下', '走进传送门，带着微光离开地牢', 2.6);
-    announce('深渊看守已倒下');
+    run.victoryTimer = 1.4;
+    showBanner('深渊看守已倒下', '单关试炼完成', 1.4);
+    announce('深渊看守已倒下，单关试炼完成');
   }
 
   function updateBoss(bossEnemy, dt) {
@@ -1555,6 +1528,35 @@
     if (run.hp <= 0) {
       finishRun(false);
       return;
+    }
+
+    if (run.victoryTimer > 0) {
+      run.victoryTimer = Math.max(0, run.victoryTimer - dt);
+      if (run.victoryTimer === 0) {
+        finishRun(true);
+        return;
+      }
+    }
+
+    const room = currentRoom();
+    if (room.type === 'boss') {
+      // After the opening wave is cleared, the boss enters after a short beat.
+      if (run.waveActive && enemies.length === 0) {
+        run.waveActive = false;
+        run.bossSpawnTimer = 0.9;
+        showBanner('深渊看守降临', '最终试炼开始', 1.25);
+        announce('深渊看守降临');
+      }
+      if (!run.bossSpawned && run.bossSpawnTimer > 0) {
+        run.bossSpawnTimer = Math.max(0, run.bossSpawnTimer - dt);
+        if (run.bossSpawnTimer === 0) {
+          run.bossSpawned = true;
+          spawnEnemy('boss', room.boss.x, room.boss.y);
+          addBurst(room.boss.x, room.boss.y, 24, '#ff7a9c');
+          showBanner('深渊看守', '击败它，完成单关试炼', 1.9);
+          announce('深渊看守出现');
+        }
+      }
     }
 
     if (currentRoom().type === 'combat' && !run.portalActive && enemies.length === 0) {
@@ -2071,7 +2073,7 @@
 
     const room = currentRoom();
     if (room.type === 'rest') drawRestAltar();
-    drawPortal();
+    if (run.portalActive) drawPortal();
     if (room.type === 'chest') drawChest();
     drawCoins();
 
@@ -2443,6 +2445,10 @@
       fireCd: run ? run.player.fireCd : 0,
       portalActive: run ? run.portalActive : false,
       portalGrace: run ? run.portalGrace : 0,
+      waveActive: run ? run.waveActive : false,
+      bossSpawned: run ? run.bossSpawned : false,
+      bossSpawnTimer: run ? run.bossSpawnTimer : 0,
+      victoryTimer: run ? run.victoryTimer : 0,
       weapons: run ? run.weapons.slice() : [],
       weaponIndex: run ? run.weaponIndex : 0,
       upgrades: run ? run.upgrades.slice() : [],

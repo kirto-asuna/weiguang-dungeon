@@ -49,6 +49,12 @@
 - 两项新升级的具体数值（每命中 6 次回复 1 点生命；受击后 2 秒内移速 +30%）由本项目确定，并通过烟测验证。
 - 原文：`docs/ai/doubao-v0.2-SVG与文案原文.md`。
 
+## v0.3 单关 Boss Demo
+
+- 本版本没有新增美术、音频或 AI 生成内容，沿用 v0.2 的 Kenney CC0 素材、标题背景 SVG 与升级图标。
+- 由本会话（DeepSeek 编程智能体）按用户要求将六房流程裁剪为单关 Boss 试炼；WorkBuddy 与豆包没有参与 v0.3 的实现，之前的建议、文案与 SVG 作为历史协作内容保留在仓库中。
+- 旧六房版本与完整 AI 协作素材可通过标签 [`v0.2-beta`](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.2-beta) 查看。
+
 ## 许可证说明
 
 - 本仓库的代码、文档与项目自制内容：**MIT License**（© 2026 kirto-asuna），见 `LICENSE`。
