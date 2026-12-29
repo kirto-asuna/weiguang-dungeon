@@ -67,7 +67,7 @@ node tools/smoke-test.mjs
 
 烟测会打开 `?debug=1` 的页面，自动验证：v0.4 标题与像素背景、Fusion Pixel 字体、开场先遣波、双武器开局、真实鼠标瞄准与射击击杀、移动/冲刺/切换武器、清波后 Boss 入场、Boss 狂暴预警与预警期间无敌、二阶段召唤、击败 Boss 通关、重开、暂停/恢复、失败页、关闭页面再打开后最佳时间保留，以及无 JavaScript 异常、控制台错误或 HTTP ≥400 响应。
 
-2026-12-29 本地无头 Edge 运行 v0.4 烟测：**36 项 PASS，`ALL CHECKS PASSED`，exit 0**；无 JavaScript 异常、控制台错误或 HTTP ≥400 响应。720p 标题/战斗与 1920×1080 标题基线均已截图检查；线上 Pages 发布后的复测结果见 [v0.4 说明](docs/v0.4-像素视觉升级.md)。
+2026-12-29 本地无头 Edge 运行 v0.4 烟测：**36 项 PASS，`ALL CHECKS PASSED`，exit 0**；无 JavaScript 异常、控制台错误或 HTTP ≥400 响应。720p 标题/战斗与 1920×1080 标题基线均已截图检查。随后对 GitHub Pages（构建提交 `9ea88c7`）用 `TEST_URL` 做冷启动复测，同样 **36 项 PASS，`ALL CHECKS PASSED`，exit 0**；详细结果见 [v0.4 说明](docs/v0.4-像素视觉升级.md)。
 
 ## AI 如何参与
 
@@ -122,7 +122,7 @@ weiguang-dungeon/
 
 ## 历史版本
 
-- **v0.4 像素视觉升级**：当前 `main` 分支，在 v0.3 单关流程上替换 0x72 像素美术、程序化光影与像素 UI。
+- **v0.4 像素视觉升级**：当前 `main` 分支（标签 [`v0.4-pixel`](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.4-pixel)），在 v0.3 单关流程上替换 0x72 像素美术、程序化光影与像素 UI。
 - **v0.3 单关 Boss Demo**：标签 [`v0.3-demo`](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.3-demo)，把六房流程裁剪为单房间 Boss 试炼。
 - **v0.2 公开试玩版（六房）**：标签 [`v0.2-beta`](https://github.com/kirto-asuna/weiguang-dungeon/tree/v0.2-beta)，含 6 个房间、6 项升级、宝箱、祭坛与传送门；发布复核记录见 [WorkBuddy 上线评审](docs/ai/workbuddy-v0.2-上线评审.md)。
 - **v0.1 CC0 流程验证版**：最早的单关卡灰盒原型，之后才扩展为六房版。
