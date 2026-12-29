@@ -67,7 +67,7 @@ node tools/smoke-test.mjs
 
 烟测会打开 `?debug=1` 的页面，自动验证：标题与背景、开场先遣波、双武器开局、真实鼠标瞄准与射击击杀、移动/冲刺/切换武器、清波后 Boss 入场、Boss 狂暴预警与预警期间无敌、二阶段召唤、击败 Boss 通关、重开、暂停/恢复、失败页、关闭页面再打开后最佳时间保留，以及无 JavaScript 异常、控制台错误或 HTTP ≥400 响应。
 
-2026-12-29 本地运行结果：**35 项 PASS，`ALL CHECKS PASSED`，exit 0**。测试同时刷新 `screenshots/` 下的 8 张图。线上结果见 [v0.3 说明](docs/v0.3-单关BossDemo.md)。
+2026-12-29 本地与 GitHub Pages 线上各运行一次，均为 **35 项 PASS，`ALL CHECKS PASSED`，exit 0**；无 JavaScript 异常、控制台错误或 HTTP ≥400 响应。测试同时刷新 `screenshots/` 下的 8 张图。详见 [v0.3 说明](docs/v0.3-单关BossDemo.md)。
 
 ## AI 如何参与
 
