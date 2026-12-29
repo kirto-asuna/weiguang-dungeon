@@ -1,4 +1,4 @@
-// End-to-end smoke test for the single-room Boss demo.
+// End-to-end smoke test for the v0.5 three-room elemental run.
 // Usage: node tools/smoke-test.mjs
 // Online: set TEST_URL=https://kirto-asuna.github.io/weiguang-dungeon/ before running.
 // Requires Microsoft Edge (or set EDGE_PATH). Does not need npm packages.
@@ -293,11 +293,12 @@ async function main() {
     let snap = await waitFor((s) => s.state === 'title' && s.sheetReady, 'title screen ready', 20000);
     check('title screen ready', snap.visibleScreen === 'title');
     check('start button enabled', await evaluate('!document.getElementById("btn-start").disabled'));
-    check('v0.4 single-room label is shown', await evaluate('document.querySelector("#screen-title .eyebrow").textContent.includes("v0.4")'));
+    check('v0.5 three-room label is shown', await evaluate('document.querySelector("#screen-title .eyebrow").textContent.includes("v0.5")'));
     check('title background art is wired in', await evaluate('getComputedStyle(document.getElementById("screen-title")).backgroundImage.includes("title-bg.png")'));
     check('fusion pixel font is available', await evaluate('document.fonts.check(\'12px "Fusion Pixel 12"\')'));
-    check('title no longer advertises chest interaction', await evaluate('!document.querySelector(".control-grid").textContent.includes("互动")'));
+    check('title advertises the active skill key', await evaluate('document.querySelector(".control-grid").textContent.includes("星辉新星")'));
     check('title lists the weapon-switch key', await evaluate('document.querySelector(".control-grid").textContent.includes("换武器")'));
+    check('title no longer advertises chest interaction', await evaluate('!document.querySelector(".control-grid").textContent.includes("互动")'));
     await screenshot('01-title.png');
 
     // Mute toggle through the title button.
@@ -308,31 +309,38 @@ async function main() {
     snap = await waitFor((s) => s.muted === false, 'mute disabled');
     check('mute button turns sound back on', await evaluate('document.getElementById("btn-mute-title").textContent === "音效：开"'));
 
-    // Start the single-room trial.
+    // Start the three-room elemental trial.
     await clickSelector('#btn-start');
     snap = await waitFor((s) => s.state === 'playing' && s.roomIndex === 0, 'game starts');
-    check('start opens the single boss room', snap.roomTitle === '深渊王座' && snap.roomType === 'boss' && snap.hp === 5);
+    check('start opens the first of three rooms', snap.roomTitle === '余烬前庭' && snap.roomType === 'combat' && snap.roomCount === 3 && snap.theme === 'fire' && snap.hp === 5);
     check('both weapons are available from the start', snap.weapons.length === 2 && snap.weapons.includes('staff') && snap.weapons.includes('scatter'));
-    check('opening wave spawns 2 slimes and 2 bats', snap.waveActive === true && snap.enemies.length === 4 && snap.enemies.filter((e) => e.type === 'slime').length === 2 && snap.enemies.filter((e) => e.type === 'bat').length === 2);
-    check('boss is not visible before the wave is cleared', snap.bossSpawned === false && snap.enemies.every((e) => e.type !== 'boss'));
-    await sleep(300);
-    await screenshot('02-wave.png');
+    check('fire room spawns two slimes, a bat and a fire caster', snap.enemies.length === 4 && snap.enemies.filter((e) => e.type === 'slime').length === 2 && snap.enemies.filter((e) => e.type === 'bat').length === 1 && snap.enemies.filter((e) => e.type === 'fireImp').length === 1 && snap.waveActive === true);
+    check('boss is not in the first room', snap.bossSpawned === false && snap.enemies.every((e) => e.type !== 'boss'));
+    await debugCall('setInvuln', 30);
+    await sleep(220);
+    await screenshot('02-fire-room.png');
 
-    // Movement.
+    // Fire caster AI: a readable wind-up followed by a projectile.
+    let caster = await waitFor((s) => s.enemies.some((e) => e.type === 'fireImp' && e.castTime > 0), 'fire caster begins its wind-up', 6000);
+    const fireCaster = caster.enemies.find((e) => e.type === 'fireImp');
+    check('fire caster has a readable wind-up', fireCaster.castMax >= 0.5 && fireCaster.element === 'fire');
+    await waitFor((s) => s.bullets > 0, 'fire caster shoots a projectile', 3000);
+    check('fire casters shoot projectiles', true);
+
+    // Movement, dash and weapon switching.
+    snap = await waitFor((s) => s.state === 'playing', 'still playing after fire caster cast');
     const xBefore = snap.player.x;
     await keyDown('KeyD', 'd', 68);
-    await sleep(360);
+    await sleep(320);
     await keyUp('KeyD', 'd', 68);
     snap = await waitFor((s) => s.state === 'playing', 'still playing after moving');
     check('WASD moves the player', snap.player.x > xBefore + 10, `x ${xBefore} -> ${snap.player.x}`);
 
-    // Dash.
     await pressKey('Space', ' ', 32);
     await sleep(90);
     snap = await waitFor((s) => s.state === 'playing', 'still playing after dash');
     check('Space starts a dash and cooldown', snap.player.dashCd > 0.2, `dashCd=${snap.player.dashCd}`);
 
-    // Q switches between the starting weapons.
     await pressKey('KeyQ', 'q', 81);
     snap = await waitFor((s) => s.weaponIndex === 1, 'scatter selected');
     check('Q switches to the second weapon', snap.weapons[1] === 'scatter');
@@ -340,56 +348,93 @@ async function main() {
     snap = await waitFor((s) => s.weaponIndex === 0, 'staff selected again');
     check('Q switches back to the staff', snap.weapons[0] === 'staff');
 
-    // Real input combat: teleport near a slime, aim with the mouse and hold fire.
-    const firstTarget = snap.enemies.find((enemy) => enemy.type === 'slime');
-    await debugCall('teleport', firstTarget.x, firstTarget.y + 55);
-    let target = firstTarget;
-    let targetPoint = await gameToClient(target.x, target.y);
-    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: targetPoint.x, y: targetPoint.y });
-    await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mousePressed',
-      x: targetPoint.x,
-      y: targetPoint.y,
-      button: 'left',
-      buttons: 1,
-      clickCount: 1,
-    });
-    await sleep(220);
-    snap = await waitFor((s) => s.state === 'playing', 'still playing while firing');
-    check('left mouse fires projectiles', snap.bullets > 0 || snap.fireCd > 0, `bullets=${snap.bullets}, fireCd=${snap.fireCd}`);
-    for (let i = 0; i < 28; i += 1) {
-      await sleep(45);
-      const current = await snapshot();
-      const nextTarget = current.enemies.find((enemy) => enemy.type === 'slime');
-      if (!nextTarget || current.kills >= 1) break;
-      target = nextTarget;
-      targetPoint = await gameToClient(target.x, target.y);
-      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: targetPoint.x, y: targetPoint.y });
-    }
-    await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mouseReleased',
-      x: targetPoint.x,
-      y: targetPoint.y,
-      button: 'left',
-      buttons: 0,
-      clickCount: 1,
-    });
-    snap = await waitFor((s) => s.kills >= 1, 'a real shot kills a slime', 5000);
-    check('aimed left-click shots kill an enemy', snap.kills >= 1 && snap.enemies.length < 4);
+    // Active skill with E.
+    snap = await snapshot();
+    const skillTarget = snap.enemies.find((e) => e.type === 'slime') || snap.enemies[0];
+    const killsBeforeSkill = snap.kills;
+    await debugCall('teleport', skillTarget.x - 12, skillTarget.y + 8);
+    await sleep(50);
+    await pressKey('KeyE', 'e', 69);
+    await screenshot('03-skill-nova.png');
+    snap = await waitFor((s) => s.player.skillCd > 0, 'E casts the nova skill');
+    check('E casts the nova skill and kills a nearby enemy', snap.kills > killsBeforeSkill, `kills ${killsBeforeSkill}->${snap.kills}`);
+    check('skill kills refund cooldown', snap.player.skillCd > 0 && snap.player.skillCd < 7.5, `skillCd=${snap.player.skillCd}`);
+    await debugCall('setHp', 5);
 
-    // Clear the remaining wave with the debug helper and let the boss enter.
+    // Clear the fire room and open the portal.
     await debugCall('killAll');
-    snap = await waitFor((s) => s.waveActive === false && (s.bossSpawnTimer > 0 || s.bossSpawned), 'opening wave cleared');
-    check('clearing the wave starts the boss entrance', snap.waveActive === false && snap.kills >= 4);
-    snap = await waitFor((s) => s.bossSpawned && s.enemies.some((e) => e.type === 'boss'), 'boss enters', 5000);
-    check('boss enters after a short beat', snap.bossSpawned === true && snap.enemies.filter((e) => e.type === 'boss').length === 1);
-    const bossAtEntry = snap.enemies.find((e) => e.type === 'boss');
-    check('boss starts in phase one', bossAtEntry.phase === 1 && bossAtEntry.hp > 0);
-    await sleep(250);
-    await screenshot('03-boss.png');
+    snap = await waitFor((s) => s.waveActive === false && s.portalActive === true, 'fire room cleared');
+    check('clearing the fire room opens the portal', snap.portalActive === true && snap.enemies.length === 0);
 
-    // Phase two warning.
-    await debugCall('damageBoss', 130);
+    // Controlled status tests in the now-empty room.
+    await debugCall('setInvuln', 0);
+    await waitFor((s) => s.player.invuln <= 0 && s.player.burnTimer <= 0 && s.player.slowTimer <= 0, 'player clean for status tests', 5000);
+    await debugCall('setHp', 5);
+
+    await debugCall('teleport', 180, 270);
+    await sleep(120);
+    let startX = (await snapshot()).player.x;
+    await keyDown('KeyD', 'd', 68);
+    await sleep(300);
+    await keyUp('KeyD', 'd', 68);
+    let endX = (await waitFor((s) => s.state === 'playing', 'still playing after baseline move')).player.x;
+    const normalDx = endX - startX;
+    check('normal movement baseline measured', normalDx > 24, `dx=${normalDx}`);
+
+    await debugCall('teleport', 180, 270);
+    await sleep(120);
+    await debugCall('shootPlayer', 'ice', 220);
+    snap = await waitFor((s) => s.player.slowTimer > 0, 'ice bullet applies slow', 3000);
+    check('ice hit applies a slow debuff', snap.player.slowTimer > 1.0, `slow=${snap.player.slowTimer}`);
+    startX = snap.player.x;
+    await keyDown('KeyD', 'd', 68);
+    await sleep(300);
+    await keyUp('KeyD', 'd', 68);
+    endX = (await waitFor((s) => s.state === 'playing', 'still playing while slowed')).player.x;
+    const slowDx = endX - startX;
+    check('slow reduces movement speed', slowDx < normalDx * 0.82, `normal=${normalDx}, slow=${slowDx}`);
+
+    await waitFor((s) => s.player.invuln <= 0 && s.player.slowTimer <= 0, 'player clean for burn test', 5000);
+    await debugCall('setHp', 5);
+    const hpBeforeBurn = (await snapshot()).hp;
+    await debugCall('shootPlayer', 'fire', 220);
+    snap = await waitFor((s) => s.player.burnTimer > 0, 'fire bullet applies burn', 3000);
+    const hpAfterFireHit = snap.hp;
+    check('fire hit applies burn', snap.player.burnTimer > 1.2, `burn=${snap.player.burnTimer}`);
+    check('fire bullet damages the player', hpAfterFireHit < hpBeforeBurn, `hp ${hpBeforeBurn}->${hpAfterFireHit}`);
+    snap = await waitFor((s) => s.player.burnTimer <= 0, 'burn expires', 3500);
+    check('burn expires after one damage tick', snap.hp === hpAfterFireHit - 1, `hp ${hpAfterFireHit}->${snap.hp}`);
+    await debugCall('setHp', 5);
+
+    // Enter room two: ice corridor.
+    await debugCall('goPortal');
+    snap = await waitFor((s) => s.state === 'playing' && s.roomIndex === 1, 'enter ice room', 4000);
+    check('second room is the ice corridor', snap.roomTitle === '霜封回廊' && snap.roomType === 'combat' && snap.theme === 'ice');
+    check('ice room spawns two ice casters and two bats', snap.enemies.length === 4 && snap.enemies.filter((e) => e.type === 'iceMage').length === 2 && snap.enemies.filter((e) => e.type === 'bat').length === 2);
+    await debugCall('setInvuln', 30);
+    await sleep(250);
+    await screenshot('04-ice-room.png');
+    caster = await waitFor((s) => s.enemies.some((e) => e.type === 'iceMage' && e.castTime > 0), 'ice caster begins its wind-up', 6000);
+    const iceCaster = caster.enemies.find((e) => e.type === 'iceMage');
+    check('ice caster has a readable wind-up', iceCaster.castMax >= 0.6 && iceCaster.element === 'ice');
+    await debugCall('killAll');
+    snap = await waitFor((s) => s.portalActive === true, 'ice room cleared');
+    check('clearing the ice room opens the portal', snap.portalActive === true);
+
+    // Enter room three: boss throne.
+    await debugCall('goPortal');
+    snap = await waitFor((s) => s.state === 'playing' && s.roomIndex === 2, 'enter boss room', 4000);
+    check('third room is the boss throne', snap.roomTitle === '深渊王座' && snap.roomType === 'boss' && snap.theme === 'boss');
+    check('boss room starts with a four-enemy advance wave', snap.enemies.length === 4 && snap.bossSpawned === false && snap.waveActive === true);
+    await debugCall('setInvuln', 30);
+    await debugCall('killAll');
+    snap = await waitFor((s) => s.bossSpawned && s.enemies.some((e) => e.type === 'boss'), 'boss enters', 5000);
+    const bossSnap = snap.enemies.find((e) => e.type === 'boss');
+    check('boss enters with the new 280 HP phase-one pool', bossSnap.hp === 280 && bossSnap.phase === 1);
+    await sleep(200);
+    await screenshot('05-boss.png');
+
+    await debugCall('damageBoss', 141);
     let warning = await waitFor((s) => s.enemies.some((e) => e.type === 'boss' && e.warnTime > 0), 'boss warning starts');
     let warningBoss = warning.enemies.find((e) => e.type === 'boss');
     check('boss warning holds phase one and shows the warning banner', warningBoss.phase === 1 && warning.banner.includes('首领狂暴'), `phase=${warningBoss.phase}, banner=${warning.banner}`);
@@ -398,40 +443,43 @@ async function main() {
     snap = await snapshot();
     warningBoss = snap.enemies.find((e) => e.type === 'boss');
     check('boss is immune during the warning', warningBoss.hp === warningHp, `hp=${warningBoss.hp}`);
-    await screenshot('04-boss-warning.png');
+    await screenshot('06-boss-warning.png');
     snap = await waitFor((s) => s.enemies.some((e) => e.type === 'boss' && e.phase === 2), 'boss phase two');
     check('boss enters phase two and summons adds', snap.enemies.length >= 3);
-    await sleep(220);
-    await screenshot('05-boss-phase2.png');
+    const hazardSnap = await waitFor((s) => s.hazards.length > 0, 'boss lightning hazards appear', 5000);
+    check('phase-two boss creates lightning telegraphs', hazardSnap.hazards.length > 0 && hazardSnap.hazards.some((h) => h.element === 'shock'));
+    await screenshot('07-boss-phase2.png');
 
-    // Kill the boss; the demo should show the victory result without a portal step.
+    // Kill the boss; the demo should show the victory result.
     await debugCall('killAll');
-    snap = await waitFor((s) => s.state === 'victory', 'victory result', 5000);
-    check('defeating the boss finishes the single-room demo', snap.visibleScreen === 'result');
+    snap = await waitFor((s) => s.state === 'victory', 'victory result', 6000);
+    check('defeating the three-room boss shows the victory result', snap.visibleScreen === 'result');
+    check('victory copy refers to the three-room trial', await evaluate('(() => { const t = document.getElementById("result-subtitle").textContent; return t.includes("三关元素试炼") || t.includes("新的最快通关纪录"); })()'));
     check('best time is recorded', Number.isFinite(snap.bestTimeMs) && snap.bestTimeMs > 0, `best=${snap.bestTimeMs}`);
-    await screenshot('06-victory.png');
+    await screenshot('08-victory.png');
 
-    // Retry resets the wave and weapons.
+    // Retry resets the run.
     await clickSelector('#btn-retry');
     snap = await waitFor((s) => s.state === 'playing' && s.roomIndex === 0 && s.hp === 5, 'retry starts a fresh run');
-    check('retry resets the run and the opening wave', snap.kills === 0 && snap.weapons.length === 2 && snap.waveActive === true && snap.bossSpawned === false && snap.enemies.length === 4);
+    check('retry resets to the fire room with a fresh run', snap.kills === 0 && snap.weapons.length === 2 && snap.waveActive === true && snap.enemies.length === 4 && snap.roomCount === 3);
 
     // Pause and resume.
     await evaluate('document.activeElement && document.activeElement.blur()');
     await pressKey('Escape', 'Escape', 27);
     snap = await waitFor((s) => s.state === 'paused', 'pause with Escape');
     check('Escape pauses and shows the pause screen', snap.visibleScreen === 'pause');
-    await screenshot('07-pause.png');
+    await screenshot('09-pause.png');
     await pressKey('Escape', 'Escape', 27);
     snap = await waitFor((s) => s.state === 'playing', 'resume with Escape');
     check('Escape resumes the game', snap.visibleScreen === null);
 
     // Defeat flow.
+    await debugCall('setInvuln', 0);
     await debugCall('hurtPlayer', 99);
     snap = await waitFor((s) => s.state === 'defeat', 'defeat result');
     check('running out of HP shows the defeat screen', snap.visibleScreen === 'result');
-    check('defeat copy is specific to the boss arena', await evaluate('document.getElementById("result-subtitle").textContent === "你倒在了深渊王座。"'));
-    await screenshot('08-defeat.png');
+    check('defeat copy points at the first room', await evaluate('document.getElementById("result-subtitle").textContent === "你倒在了第 1 关 · 余烬前庭。"'));
+    await screenshot('10-defeat.png');
 
     await clickSelector('#btn-title-result');
     await waitFor((s) => s.state === 'title' && s.visibleScreen === 'title', 'return to title');

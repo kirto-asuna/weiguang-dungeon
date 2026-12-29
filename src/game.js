@@ -7,7 +7,7 @@
   const TAU = Math.PI * 2;
   const FONT = '"Fusion Pixel 12", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "SimHei", sans-serif';
   const STEP = 1 / 60;
-  const SETTINGS_KEY = 'microDungeon.v3.settings';
+  const SETTINGS_KEY = 'microDungeon.v5.settings';
 
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
@@ -114,7 +114,40 @@
   const CHARACTER_ART = {
     slime: 'swampy',
     bat: 'chort',
+    fireImp: 'imp',
+    iceMage: 'ice_zombie',
     boss: 'big_demon',
+  };
+
+  const SKILL = {
+    name: '星辉新星',
+    cooldown: 7.5,
+    radius: 78,
+    damage: 28,
+    invuln: 0.35,
+    duration: 0.4,
+    killRefund: 1.2,
+  };
+
+  const THEME_PALETTES = {
+    fire: {
+      glow: '255, 139, 65',
+      center: '255, 112, 68',
+      ember: '255, 177, 96',
+      flame: { dark: '#7a1f31', mid: '#ff6b35', light: '#ffd166', core: '#fff4d0' },
+    },
+    ice: {
+      glow: '112, 204, 255',
+      center: '96, 176, 255',
+      ember: '170, 235, 255',
+      flame: { dark: '#1d3766', mid: '#3aa8e8', light: '#9be9ff', core: '#effcff' },
+    },
+    boss: {
+      glow: '255, 139, 65',
+      center: '146, 92, 255',
+      ember: '255, 174, 90',
+      flame: { dark: '#4a1f6a', mid: '#a56bff', light: '#ffb86b', core: '#fff1c9' },
+    },
   };
 
   const HUD_H = 32;
@@ -195,9 +228,34 @@
 
   const ROOMS = [
     {
+      type: 'combat',
+      theme: 'fire',
+      title: '余烬前庭',
+      hint: '火灵的火球会灼烧你，清场后走进传送门',
+      spawns: [
+        { type: 'slime', x: 164, y: 124 },
+        { type: 'slime', x: 476, y: 146 },
+        { type: 'bat', x: 244, y: 206 },
+        { type: 'fireImp', x: 362, y: 112 },
+      ],
+    },
+    {
+      type: 'combat',
+      theme: 'ice',
+      title: '霜封回廊',
+      hint: '冰灵会冻缓你的脚步，用冲刺或新星突围',
+      spawns: [
+        { type: 'iceMage', x: 170, y: 126 },
+        { type: 'iceMage', x: 470, y: 126 },
+        { type: 'bat', x: 238, y: 214 },
+        { type: 'bat', x: 402, y: 214 },
+      ],
+    },
+    {
       type: 'boss',
+      theme: 'boss',
       title: '深渊王座',
-      hint: '清理先遣怪，击败深渊看守',
+      hint: '击败深渊看守，完成三关元素试炼',
       spawns: [
         { type: 'slime', x: 188, y: 124 },
         { type: 'slime', x: 452, y: 124 },
@@ -373,6 +431,26 @@
         tone(180, 0.6, 'sawtooth', 0.05, 48);
         motif([64, 67, 72], 'triangle', 0.04, 0.12);
       },
+      fireShot() {
+        noise(0.1, 0.03, 1000);
+        tone(210, 0.16, 'sawtooth', 0.032, 90);
+      },
+      iceShot() {
+        tone(940, 0.12, 'sine', 0.026, 520);
+        noise(0.07, 0.018, 2600);
+      },
+      thunder() {
+        noise(0.28, 0.04, 520);
+        tone(72, 0.26, 'sawtooth', 0.04, 42);
+      },
+      burn() {
+        noise(0.12, 0.025, 850);
+        tone(170, 0.1, 'sawtooth', 0.022, 80);
+      },
+      skillNova() {
+        noise(0.24, 0.045, 1400);
+        motif([72, 79, 84, 91], 'triangle', 0.034, 0.055);
+      },
       coin() {
         tone(1320, 0.045, 'square', 0.012, 1760);
       },
@@ -405,6 +483,7 @@
   let run = null;
   let enemies = [];
   let bullets = [];
+  let hazards = [];
   let particles = [];
   let coins = [];
   let damageNumbers = [];
@@ -421,6 +500,7 @@
     mouse: { x: 320, y: 180, inside: false, down: false },
     dashBuffer: 0,
     interact: false,
+    skill: false,
   };
 
   const img = new Image();
@@ -538,6 +618,10 @@
       invuln: 0,
       flash: 0,
       speedBoostTimer: 0,
+      skillCd: 0,
+      burnTimer: 0,
+      slowTimer: 0,
+      novaTimer: 0,
       anim: 0,
       walking: false,
       trail: [],
@@ -587,6 +671,10 @@
     player.invuln = 0;
     player.flash = 0;
     player.speedBoostTimer = 0;
+    player.skillCd = 0;
+    player.burnTimer = 0;
+    player.slowTimer = 0;
+    player.novaTimer = 0;
     player.anim = 0;
     player.walking = false;
     player.trail = [];
@@ -632,6 +720,27 @@
       return;
     }
 
+    if (type === 'fireImp' || type === 'iceMage') {
+      const isFire = type === 'fireImp';
+      enemies.push({
+        ...base,
+        type,
+        r: isFire ? 6 : 7,
+        hp: isFire ? 30 : 36,
+        maxHp: isFire ? 30 : 36,
+        speed: isFire ? 42 : 31,
+        contact: 1,
+        element: isFire ? 'fire' : 'ice',
+        shootTimer: (isFire ? 1.2 : 1.5) + Math.random() * 0.6,
+        shootCd: isFire ? 2.2 : 2.9,
+        castTime: 0,
+        castMax: isFire ? 0.55 : 0.65,
+        castElement: isFire ? 'fire' : 'ice',
+        preferredRange: isFire ? 112 : 140,
+      });
+      return;
+    }
+
     if (type === 'boss') {
       boss = {
         ...base,
@@ -639,9 +748,9 @@
         tile: TILES.boss,
         isBoss: true,
         r: 22,
-        hp: 240,
-        maxHp: 240,
-        speed: 32,
+        hp: 280,
+        maxHp: 280,
+        speed: 34,
         contact: 1,
         phase: 1,
         shootTimer: 1.4,
@@ -653,6 +762,8 @@
         aimX: 0,
         aimY: 1,
         warnTime: 0,
+        volley: 0,
+        stormTimer: 4.2,
       };
       enemies.push(boss);
     }
@@ -674,6 +785,7 @@
 
     enemies = [];
     bullets = [];
+    hazards = [];
     particles = [];
     coins = [];
     damageNumbers = [];
@@ -688,7 +800,7 @@
     }
 
     if (!options.silent) {
-      const bannerTitle = ROOMS.length === 1 ? `最终试炼 · ${room.title}` : `第 ${index + 1} 间 · ${room.title}`;
+      const bannerTitle = `第 ${index + 1} 关 · ${room.title}`;
       showBanner(bannerTitle, room.hint, 2.3);
       announce(`${bannerTitle}，${room.hint}`);
     }
@@ -775,8 +887,8 @@
     ui.resultTitle.textContent = victory ? '凯旋' : '陨落';
     ui.resultTitle.className = victory ? 'win' : 'lose';
     ui.resultSubtitle.textContent = victory
-      ? (newRecord ? '新的最快通关纪录！' : '你击败了深渊看守，单关试炼完成。')
-      : '你倒在了深渊王座。';
+      ? (newRecord ? '新的最快通关纪录！' : '你击败了深渊看守，三关元素试炼完成。')
+      : `你倒在了第 ${run.roomIndex + 1} 关 · ${ROOMS[run.roomIndex].title}。`;
 
     ui.resultStats.innerHTML = [
       `<div class="stat"><span>用时</span><strong>${formatTime(run.time)}</strong></div>`,
@@ -816,6 +928,39 @@
 
   function addDamageNumber(x, y, text, color) {
     damageNumbers.push({ x, y, text, color, life: 0.6, maxLife: 0.6, vy: -26 });
+  }
+
+  function spawnEnemyBullet(x, y, angle, speed, element = 'void', options = {}) {
+    const styles = {
+      fire: { r: 4, color: '#ff8d3a' },
+      ice: { r: 3.3, color: '#7fe7ff' },
+      shock: { r: 4, color: '#ffe36b' },
+      void: { r: 3.8, color: '#c08bff' },
+    };
+    const style = styles[element] || styles.void;
+    const life = options.life ?? 5;
+    const bullet = {
+      team: 'enemy',
+      element,
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      r: options.r ?? style.r,
+      damage: options.damage ?? 1,
+      life,
+      maxLife: life,
+      color: options.color ?? style.color,
+    };
+    bullets.push(bullet);
+    return bullet;
+  }
+
+  function spawnHazard(x, y, radius = 27, delay = 0.85, element = 'shock') {
+    const hx = clamp(x, PLAY.left + 8, PLAY.right - 8);
+    const hy = clamp(y, PLAY.top + 8, PLAY.bottom - 8);
+    hazards.push({ x: hx, y: hy, radius, life: delay, maxLife: delay, element });
+    addBurst(hx, hy, 4, element === 'shock' ? '#ffe36b' : '#8af7ff');
   }
 
   function addShake(mag, time) {
@@ -868,8 +1013,8 @@
     addBurst(PORTAL.x, PORTAL.y, 16, '#b996ff');
     addBurst(PORTAL.x, PORTAL.y, 8, '#8af7ff');
     if (options.announce !== false) {
-      showBanner('通路已开启', '走进顶部的传送门，前往下一间', 1.9);
-      announce('通路已开启');
+      showBanner('通路已开启', '走进顶部的传送门，前往下一关', 1.9);
+      announce('通路已开启，前往下一关');
     }
   }
 
@@ -1040,6 +1185,47 @@
     if (run.hp < 0) run.hp = 0;
   }
 
+  function applyElementStatus(element) {
+    if (!run || state !== ST.PLAYING || !element) return;
+    const player = run.player;
+    if (element === 'fire') {
+      player.burnTimer = 1.6;
+      addDamageNumber(player.x, player.y - 22, '灼烧', '#ffb05f');
+    } else if (element === 'ice') {
+      player.slowTimer = 2.1;
+      addDamageNumber(player.x, player.y - 22, '冰缓', '#8be9ff');
+    }
+  }
+
+  function tryUseSkill() {
+    if (!run || state !== ST.PLAYING) return false;
+    const player = run.player;
+    if (player.skillCd > 0) return false;
+
+    player.skillCd = SKILL.cooldown;
+    player.novaTimer = SKILL.duration;
+    player.invuln = Math.max(player.invuln, SKILL.invuln);
+    player.flash = Math.max(player.flash, 0.08);
+
+    addBurst(player.x, player.y, 26, '#8af7ff');
+    addBurst(player.x, player.y, 14, '#ffe36b');
+    addShake(4, 0.16);
+    Sfx.skillNova();
+    addDamageNumber(player.x, player.y - 30, SKILL.name, '#d8fbff');
+
+    for (const enemy of enemies.slice()) {
+      if (enemy.dead) continue;
+      if (Math.hypot(enemy.x - player.x, enemy.y - player.y) < SKILL.radius + enemy.r) {
+        damageEnemy(enemy, SKILL.damage * run.stats.damageMult, player.x, player.y);
+      }
+    }
+    for (const bullet of bullets) {
+      if (bullet.team !== 'enemy') continue;
+      if (Math.hypot(bullet.x - player.x, bullet.y - player.y) < SKILL.radius + bullet.r + 4) bullet.life = 0;
+    }
+    return true;
+  }
+
   function damageEnemy(enemy, amount, sourceX, sourceY) {
     if (!enemy || enemy.dead) return;
     if (enemy.isBoss && enemy.warnTime > 0) {
@@ -1084,6 +1270,9 @@
     if (!enemy || enemy.dead) return;
     enemy.dead = true;
     run.kills += 1;
+    if (run.player.skillCd > 0) {
+      run.player.skillCd = Math.max(0, run.player.skillCd - SKILL.killRefund);
+    }
 
     if (enemy.isBoss) {
       handleBossDeath(enemy);
@@ -1091,7 +1280,10 @@
     }
 
     dropCoins(enemy.x, enemy.y, 1);
-    addBurst(enemy.x, enemy.y, 12, enemy.type === 'slime' ? '#6df5a0' : '#c9b9ff');
+    const deathColor =
+      enemy.element === 'fire' ? '#ff9a55' : enemy.element === 'ice' ? '#8fe9ff' : enemy.type === 'slime' ? '#6df5a0' : '#c9b9ff';
+    addBurst(enemy.x, enemy.y, 12, deathColor);
+    if (enemy.element) addBurst(enemy.x, enemy.y, 5, '#fff1c2');
     Sfx.enemyDie();
   }
 
@@ -1110,6 +1302,7 @@
     for (const bullet of bullets) {
       if (bullet.team === 'enemy') bullet.life = 0;
     }
+    hazards = [];
 
     for (let i = 0; i < 12; i += 1) {
       const angle = Math.random() * TAU;
@@ -1120,8 +1313,8 @@
     addBurst(bossEnemy.x, bossEnemy.y, 40, '#ff7a9c');
     addBurst(bossEnemy.x, bossEnemy.y, 20, '#8af7ff');
     run.victoryTimer = 1.4;
-    showBanner('深渊看守已倒下', '单关试炼完成', 1.4);
-    announce('深渊看守已倒下，单关试炼完成');
+    showBanner('深渊看守已倒下', '三关试炼完成', 1.4);
+    announce('深渊看守已倒下，三关试炼完成');
   }
 
   function updateBoss(bossEnemy, dt) {
@@ -1138,10 +1331,11 @@
       bossEnemy.phase = 2;
       bossEnemy.shootTimer = 0.9;
       bossEnemy.dashTimer = 2.2;
+      bossEnemy.stormTimer = 2.2;
       bossEnemy.flash = 0.3;
       spawnEnemy('slime', bossEnemy.x - 92, bossEnemy.y + 28);
       spawnEnemy('slime', bossEnemy.x + 92, bossEnemy.y + 28);
-      showBanner('深渊看守 · 狂暴', '弹幕更密集，还会召唤史莱姆', 2.0);
+      showBanner('深渊看守 · 狂暴', '火冰弹幕、雷击与史莱姆召唤', 2.0);
       addShake(8, 0.4);
       addBurst(bossEnemy.x, bossEnemy.y, 30, '#ff5c7a');
       return;
@@ -1221,25 +1415,23 @@
       const count = bossEnemy.phase === 2 ? 5 : 3;
       const spread = bossEnemy.phase === 2 ? 0.62 : 0.4;
       const base = Math.atan2(dy, dx);
-      const speed = bossEnemy.phase === 2 ? 165 : 145;
+      const speed = bossEnemy.phase === 2 ? 170 : 145;
+      const element = bossEnemy.volley % 2 === 0 ? 'fire' : 'ice';
+      bossEnemy.volley += 1;
       for (let i = 0; i < count; i += 1) {
         const angle = base + (i - (count - 1) / 2) * (spread / (count - 1));
-        bullets.push({
-          team: 'enemy',
-          x: bossEnemy.x + Math.cos(base) * 18,
-          y: bossEnemy.y + Math.sin(base) * 18,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          r: 3.8,
-          damage: 1,
-          life: 5,
-          maxLife: 5,
-          color: bossEnemy.phase === 2 ? '#ff6b9d' : '#c08bff',
-        });
+        spawnEnemyBullet(
+          bossEnemy.x + Math.cos(base) * 18,
+          bossEnemy.y + Math.sin(base) * 18,
+          angle,
+          speed,
+          element,
+          { r: 4.2, life: 5 }
+        );
       }
       Sfx.bossShoot();
-      bossEnemy.shootTimer = bossEnemy.phase === 2 ? 1.35 : 2.15;
-      addParticle(bossEnemy.x, bossEnemy.y, 0, 0, 0.2, '#ff8fb5', 4);
+      bossEnemy.shootTimer = bossEnemy.phase === 2 ? 1.25 : 2.0;
+      addParticle(bossEnemy.x, bossEnemy.y, 0, 0, 0.2, element === 'fire' ? '#ff9b52' : '#8fe9ff', 4);
     }
 
     bossEnemy.dashTimer -= dt;
@@ -1250,6 +1442,67 @@
       bossEnemy.dashTimer = 999;
       bossEnemy.flash = 0.15;
       Sfx.bossCast();
+    }
+
+    bossEnemy.stormTimer -= dt;
+    if (bossEnemy.stormTimer <= 0) {
+      bossEnemy.stormTimer = bossEnemy.phase === 2 ? 3.6 : 6.0;
+      const offsets = bossEnemy.phase === 2 ? [0, -54, 54] : [0, 44];
+      for (let i = 0; i < offsets.length; i += 1) {
+        spawnHazard(player.x + offsets[i], player.y + (i % 2 === 0 ? -6 : 16), 26, 0.9);
+      }
+      Sfx.bossCast();
+      addBurst(player.x, player.y, 8, '#ffe36b');
+    }
+  }
+
+  function castEnemySpell(enemy) {
+    const player = run.player;
+    const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+    const ox = enemy.x + Math.cos(angle) * 8;
+    const oy = enemy.y - 12 + Math.sin(angle) * 8;
+    if (enemy.element === 'fire') {
+      spawnEnemyBullet(ox, oy, angle, 146, 'fire', { r: 4.2, life: 4.6 });
+      Sfx.fireShot();
+      addBurst(ox, oy, 8, '#ff9a55');
+    } else {
+      for (const offset of [-0.2, 0, 0.2]) {
+        spawnEnemyBullet(ox, oy, angle + offset, 132, 'ice', { r: 3.5, life: 4.8 });
+      }
+      Sfx.iceShot();
+      addBurst(ox, oy, 8, '#8fe9ff');
+    }
+  }
+
+  function updateCaster(enemy, dt, nx, ny, distance) {
+    if (enemy.castTime > 0) {
+      enemy.castTime = Math.max(0, enemy.castTime - dt);
+      if (enemy.castTime === 0) {
+        enemy.flash = 0.25;
+        castEnemySpell(enemy);
+      }
+      return;
+    }
+
+    const preferred = enemy.preferredRange;
+    if (distance > preferred + 28) {
+      enemy.x += nx * enemy.speed * dt;
+      enemy.y += ny * enemy.speed * dt;
+    } else if (distance < preferred - 26) {
+      enemy.x -= nx * enemy.speed * 0.8 * dt;
+      enemy.y -= ny * enemy.speed * 0.8 * dt;
+    } else {
+      const strafe = Math.sin(enemy.anim * 1.8 + enemy.seed) >= 0 ? 1 : -1;
+      enemy.x += -ny * enemy.speed * 0.55 * strafe * dt;
+      enemy.y += nx * enemy.speed * 0.55 * strafe * dt;
+    }
+
+    enemy.shootTimer -= dt;
+    if (enemy.shootTimer <= 0) {
+      enemy.castTime = enemy.castMax;
+      enemy.castElement = enemy.element;
+      enemy.shootTimer = enemy.shootCd;
+      addBurst(enemy.x, enemy.y - 16, 6, enemy.element === 'fire' ? '#ffb05f' : '#9fe9ff');
     }
   }
 
@@ -1272,7 +1525,9 @@
         const nx = dx / distance;
         const ny = dy / distance;
 
-        if (enemy.type === 'slime') {
+        if (enemy.type === 'fireImp' || enemy.type === 'iceMage') {
+          updateCaster(enemy, dt, nx, ny, distance);
+        } else if (enemy.type === 'slime') {
           enemy.x += nx * enemy.speed * dt;
           enemy.y += ny * enemy.speed * dt;
         } else {
@@ -1361,7 +1616,10 @@
       } else {
         const distance = Math.hypot(player.x - bullet.x, player.y - bullet.y);
         if (distance < player.r + bullet.r + 1) {
-          if (player.invuln <= 0) hurtPlayer(bullet.damage, bullet.x, bullet.y);
+          if (player.invuln <= 0) {
+            hurtPlayer(bullet.damage, bullet.x, bullet.y);
+            applyElementStatus(bullet.element);
+          }
           // A bullet is always consumed on contact, even during dash i-frames.
           bullets.splice(i, 1);
         }
@@ -1369,6 +1627,26 @@
     }
 
     bullets = bullets.filter((bullet) => bullet.life > 0);
+  }
+
+  function updateHazards(dt) {
+    const player = run.player;
+    for (let i = hazards.length - 1; i >= 0; i -= 1) {
+      const hazard = hazards[i];
+      hazard.life -= dt;
+      if (hazard.life > 0) continue;
+      hazards.splice(i, 1);
+      addBurst(hazard.x, hazard.y, 22, '#ffe36b');
+      addBurst(hazard.x, hazard.y, 10, '#fff4c8');
+      Sfx.thunder();
+      addShake(5, 0.18);
+      if (
+        Math.hypot(player.x - hazard.x, player.y - hazard.y) < hazard.radius + player.r &&
+        player.invuln <= 0
+      ) {
+        hurtPlayer(1, hazard.x, hazard.y);
+      }
+    }
   }
 
   function updateParticles(dt) {
@@ -1445,6 +1723,25 @@
     player.dashCd = Math.max(0, player.dashCd - dt);
     player.flash = Math.max(0, player.flash - dt);
     player.speedBoostTimer = Math.max(0, player.speedBoostTimer - dt);
+    player.skillCd = Math.max(0, player.skillCd - dt);
+    player.novaTimer = Math.max(0, player.novaTimer - dt);
+    player.slowTimer = Math.max(0, player.slowTimer - dt);
+    if (player.burnTimer > 0) {
+      player.burnTimer = Math.max(0, player.burnTimer - dt);
+      if (player.burnTimer === 0) {
+        run.hp = Math.max(0, run.hp - 1);
+        run.damageTaken += 1;
+        player.flash = Math.max(player.flash, 0.12);
+        hurtFlash = Math.max(hurtFlash, 0.2);
+        addDamageNumber(player.x, player.y - 20, '灼烧 -1', '#ffb05f');
+        addBurst(player.x, player.y, 8, '#ff8c42');
+        Sfx.burn();
+        if (run.hp <= 0) {
+          finishRun(false);
+          return;
+        }
+      }
+    }
     run.portalGrace = Math.max(0, run.portalGrace - dt);
     hurtFlash = Math.max(0, hurtFlash - dt);
     if (shake.time > 0) {
@@ -1499,7 +1796,8 @@
         const length = Math.hypot(moveX, moveY);
         moveX /= length;
         moveY /= length;
-        const speed = PLAYER_SPEED * (player.speedBoostTimer > 0 ? 1.3 : 1);
+        const slowFactor = player.slowTimer > 0 ? 0.64 : 1;
+        const speed = PLAYER_SPEED * (player.speedBoostTimer > 0 ? 1.3 : 1) * slowFactor;
         player.x += moveX * speed * dt;
         player.y += moveY * speed * dt;
       }
@@ -1531,6 +1829,11 @@
       fireWeapon();
     }
 
+    if (input.skill) {
+      input.skill = false;
+      tryUseSkill();
+    }
+
     if (input.interact) {
       input.interact = false;
       handleInteract();
@@ -1551,6 +1854,7 @@
     if (state !== ST.PLAYING) return;
 
     updateBullets(dt);
+    updateHazards(dt);
     updateParticles(dt);
     updateCoins(dt);
     updateDamageNumbers(dt);
@@ -1576,7 +1880,7 @@
       if (run.waveActive && enemies.length === 0) {
         run.waveActive = false;
         run.bossSpawnTimer = 0.9;
-        showBanner('深渊看守降临', '最终试炼开始', 1.25);
+        showBanner('深渊看守降临', '最终关开始', 1.25);
         announce('深渊看守降临');
       }
       if (!run.bossSpawned && run.bossSpawnTimer > 0) {
@@ -1585,13 +1889,20 @@
           run.bossSpawned = true;
           spawnEnemy('boss', room.boss.x, room.boss.y);
           addBurst(room.boss.x, room.boss.y, 24, '#ff7a9c');
-          showBanner('深渊看守', '击败它，完成单关试炼', 1.9);
+          showBanner('深渊看守', '击败它，完成三关试炼', 1.9);
           announce('深渊看守出现');
         }
       }
     }
 
     if (currentRoom().type === 'combat' && !run.portalActive && enemies.length === 0) {
+      run.waveActive = false;
+      if (run.hp < run.maxHp) {
+        run.hp += 1;
+        addDamageNumber(player.x, player.y - 20, '清场 +1', '#7dffa6');
+        addBurst(player.x, player.y, 10, '#7dffa6');
+        Sfx.heal();
+      }
       activatePortal(0.45, { announce: true });
     }
 
@@ -1908,6 +2219,8 @@
   function drawTorches() {
     if (!run) return;
     const time = run.time;
+    const palette = THEME_PALETTES[currentRoom().theme] || THEME_PALETTES.boss;
+    const flame = palette.flame;
     for (let index = 0; index < TORCHES.length; index += 1) {
       const torch = TORCHES[index];
       const flicker = Math.round((Math.sin(time * 11 + index * 2.3) * 0.5 + 0.5) * 3);
@@ -1920,21 +2233,21 @@
       ctx.fillRect(torch.x - 4, torch.y, 8, 3);
       ctx.fillStyle = '#805437';
       ctx.fillRect(torch.x - 3, torch.y + 3, 6, 2);
-      ctx.fillStyle = 'rgba(255, 166, 76, 0.16)';
+      ctx.fillStyle = `rgba(${palette.glow}, 0.16)`;
       ctx.fillRect(torch.x - 10, torch.y - 14, 20, 22);
 
       // Pixel flame, animated in three small layers.
-      ctx.fillStyle = '#7a1f31';
+      ctx.fillStyle = flame.dark;
       ctx.fillRect(torch.x - 3, torch.y - 4, 6, 5);
       ctx.fillRect(torch.x - 2, torch.y - 8 - flicker, 4, 5 + flicker);
       ctx.fillRect(torch.x - 1, torch.y - 11 - flicker, 2, 4);
-      ctx.fillStyle = '#ff6b35';
+      ctx.fillStyle = flame.mid;
       ctx.fillRect(torch.x - 2, torch.y - 4, 4, 4);
       ctx.fillRect(torch.x - 1, torch.y - 7 - flicker, 2, 4 + flicker);
-      ctx.fillStyle = '#ffd166';
+      ctx.fillStyle = flame.light;
       ctx.fillRect(torch.x - 1, torch.y - 2, 2, 2);
       ctx.fillRect(torch.x, torch.y - 6 - Math.floor(flicker / 2), 1, 3);
-      ctx.fillStyle = '#fff4d0';
+      ctx.fillStyle = flame.core;
       ctx.fillRect(torch.x, torch.y - 1, 1, 1);
       ctx.restore();
     }
@@ -1963,6 +2276,7 @@
   function drawLighting() {
     if (!run) return;
     const time = run.time;
+    const palette = THEME_PALETTES[currentRoom().theme] || THEME_PALETTES.boss;
     const buffer = getLightBuffer();
     const g = buffer.getContext('2d');
     g.imageSmoothingEnabled = false;
@@ -1989,10 +2303,10 @@
     for (let index = 0; index < TORCHES.length; index += 1) {
       const torch = TORCHES[index];
       const flicker = 0.86 + 0.14 * Math.sin(time * 9 + index * 1.9);
-      addScreenGlow(torch.x, torch.y + 8, 104, '255, 139, 65', 0.2 * flicker);
+      addScreenGlow(torch.x, torch.y + 8, 104, palette.glow, 0.2 * flicker);
     }
     addScreenGlow(run.player.x, run.player.y - 4, 96, '92, 226, 255', 0.11);
-    addScreenGlow(ROOM_CENTER.x, ROOM_CENTER.y, 92, '146, 92, 255', 0.12 + Math.sin(time * 2.2) * 0.02);
+    addScreenGlow(ROOM_CENTER.x, ROOM_CENTER.y, 92, palette.center, 0.12 + Math.sin(time * 2.2) * 0.02);
     if (boss && !boss.dead) {
       addScreenGlow(boss.x, boss.y + 8, 118, boss.phase === 2 ? '255, 67, 101' : '191, 115, 255', boss.phase === 2 ? 0.16 : 0.08);
     }
@@ -2002,6 +2316,7 @@
   function drawAmbientMotes() {
     if (!run) return;
     const time = run.time;
+    const palette = THEME_PALETTES[currentRoom().theme] || THEME_PALETTES.boss;
     ctx.save();
     for (const mote of ambientMotes) {
       const drift = Math.sin(time * 0.5 + mote.phase) * mote.drift;
@@ -2009,7 +2324,7 @@
       const x = Math.round(mote.x + drift);
       const y = Math.round(ROOM_Y + 60 + rise);
       const alpha = 0.16 + 0.18 * (0.5 + 0.5 * Math.sin(time * 1.9 + mote.phase));
-      ctx.fillStyle = mote.warm ? `rgba(255, 207, 130, ${alpha})` : `rgba(151, 235, 255, ${alpha})`;
+      ctx.fillStyle = mote.warm ? `rgba(${palette.ember}, ${alpha})` : `rgba(151, 235, 255, ${alpha})`;
       ctx.fillRect(x, y, mote.size, mote.size);
     }
 
@@ -2020,7 +2335,7 @@
         const progress = (time * 0.42 + j * 0.33 + index * 0.17) % 1;
         const x = Math.round(torch.x + Math.sin(time * 2.1 + j * 5 + index) * (5 + progress * 7));
         const y = Math.round(torch.y - 7 - progress * 34);
-        ctx.fillStyle = `rgba(255, ${Math.round(150 + j * 26)}, 70, ${(1 - progress) * 0.65})`;
+        ctx.fillStyle = `rgba(${palette.ember}, ${(1 - progress) * 0.65})`;
         ctx.fillRect(x, y, j === 1 ? 2 : 1, j === 1 ? 2 : 1);
       }
     }
@@ -2049,6 +2364,122 @@
       const px = bossEnemy.x + Math.cos(angle) * (40 + progress * 8);
       const py = bossEnemy.y + 22 + Math.sin(angle) * (18 + progress * 4);
       ctx.fillStyle = i % 2 === 0 ? '#ffd66b' : '#ff6b8a';
+      ctx.fillRect(Math.round(px) - 1, Math.round(py) - 1, 3, 3);
+    }
+    ctx.restore();
+  }
+
+  function drawHazards() {
+    if (!run || !hazards.length) return;
+    const time = run.time;
+    for (const hazard of hazards) {
+      const progress = clamp(1 - hazard.life / hazard.maxLife, 0, 1);
+      const palette =
+        hazard.element === 'fire'
+          ? { main: '#ff8d3a', light: '#ffe0a8' }
+          : hazard.element === 'ice'
+            ? { main: '#7fe7ff', light: '#e6fdff' }
+            : { main: '#ffe36b', light: '#fffbe0' };
+      const x = Math.round(hazard.x);
+      const y = Math.round(hazard.y);
+      const radius = hazard.radius;
+      const urgent = progress > 0.78;
+      ctx.save();
+      ctx.fillStyle = 'rgba(5, 3, 12, 0.56)';
+      ctx.beginPath();
+      ctx.arc(x, y, radius + 2, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.14 + progress * 0.16;
+      ctx.fillStyle = palette.main;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.16 + progress * 0.2;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * (0.22 + 0.66 * progress), 0, TAU);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.85 + 0.15 * Math.sin(time * 26);
+      ctx.strokeStyle = urgent ? palette.light : palette.main;
+      ctx.lineWidth = urgent ? 2.4 : 2;
+      ctx.setLineDash([5, 4]);
+      ctx.lineDashOffset = -time * 20;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.65;
+      ctx.strokeStyle = palette.light;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * (0.34 + 0.6 * progress), 0, TAU);
+      ctx.stroke();
+
+      for (let i = 0; i < 8; i += 1) {
+        const angle = (i / 8) * TAU + time * (urgent ? 1.6 : 0.6);
+        const px = x + Math.cos(angle) * radius;
+        const py = y + Math.sin(angle) * radius;
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = i % 2 === 0 ? palette.light : palette.main;
+        const size = urgent ? 3 : 2;
+        ctx.fillRect(Math.round(px) - 1, Math.round(py) - 1, size, size);
+      }
+
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = palette.light;
+      if (hazard.element === 'shock') {
+        ctx.fillRect(x - 1, y - 11, 2, 5);
+        ctx.fillRect(x + 1, y - 7, 2, 6);
+        ctx.fillRect(x - 2, y - 2, 2, 6);
+        ctx.fillRect(x - 3, y + 4, 2, 6);
+        ctx.fillRect(x - 3, y, 4, 2);
+      } else {
+        drawDiamond(x, y, 4, palette.main);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawSkillNova() {
+    if (!run) return;
+    const player = run.player;
+    if (player.novaTimer <= 0) return;
+    const ratio = clamp(player.novaTimer / SKILL.duration, 0, 1);
+    const progress = 1 - ratio;
+    const eased = 1 - Math.pow(1 - progress, 2.4);
+    const radius = 18 + (SKILL.radius - 18) * eased;
+    const x = Math.round(player.x);
+    const y = Math.round(player.y - 2);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = ratio * 0.26;
+    ctx.fillStyle = '#7fe7ff';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = clamp(ratio * 1.4, 0, 1);
+    ctx.strokeStyle = '#e9feff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = '#8af7ff';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 6]);
+    ctx.lineDashOffset = run.time * 30;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.72, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255, 227, 107, 0.6)';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.38, 0, TAU);
+    ctx.stroke();
+    for (let i = 0; i < 16; i += 1) {
+      const angle = (i / 16) * TAU + run.time * 2;
+      const px = Math.cos(angle) * radius;
+      const py = Math.sin(angle) * radius;
+      ctx.fillStyle = i % 4 === 0 ? '#ffe36b' : '#8af7ff';
       ctx.fillRect(Math.round(px) - 1, Math.round(py) - 1, 3, 3);
     }
     ctx.restore();
@@ -2274,6 +2705,27 @@
 
     const artName = CHARACTER_ART[enemy.type] || 'swampy';
     const isBat = enemy.type === 'bat';
+    const isCaster = enemy.type === 'fireImp' || enemy.type === 'iceMage';
+    const castColor = enemy.element === 'fire' ? '#ffd08b' : '#b9f4ff';
+    if (isCaster && enemy.castTime > 0) {
+      const castProgress = clamp(1 - enemy.castTime / enemy.castMax, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = 0.5 + 0.35 * Math.sin(run.time * 24);
+      ctx.strokeStyle = castColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(
+        Math.round(enemy.x),
+        Math.round(enemy.y + 8),
+        11 + castProgress * 7,
+        5 + castProgress * 3,
+        0,
+        0,
+        TAU
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
     const frameRate = isBat ? 9 : 5;
     const key = characterFrame(artName, 'run', enemy.anim * frameRate + enemy.seed);
     const bob = isBat
@@ -2283,8 +2735,14 @@
 
     drawShadow(enemy.x, enemy.y + (isBat ? 10 : 8), isBat ? 5.5 : 7, isBat ? 2 : 2.7, isBat ? 0.32 : 0.42);
     drawArtAt(key, enemy.x, footY, 1, flipX);
+    if (isCaster && enemy.castTime > 0) {
+      drawArtTintAt(key, enemy.x, footY, 1, castColor, 0.2 + 0.1 * Math.sin(run.time * 22), flipX);
+    }
     if (enemy.flash > 0) {
       drawArtTintAt(key, enemy.x, footY, 1, '#ffffff', Math.min(0.85, enemy.flash * 4.5), flipX);
+    }
+    if (isCaster && enemy.castTime > 0) {
+      drawText('!', enemy.x, enemy.y - 30, { size: 16, weight: '900', align: 'center', color: castColor });
     }
 
     if (enemy.hp < enemy.maxHp) {
@@ -2329,10 +2787,42 @@
     ctx.save();
     ctx.globalAlpha = alpha;
     drawArtAt(key, player.x, footY, 1, flipX);
+    if (player.slowTimer > 0) {
+      drawArtTintAt(key, player.x, footY, 1, '#8fe9ff', 0.18 + 0.05 * Math.sin(run.time * 10), flipX);
+    }
     if (player.flash > 0 && !blinking) {
       drawArtTintAt(key, player.x, footY, 1, '#ffffff', Math.min(0.8, player.flash * 4), flipX);
     }
     ctx.restore();
+
+    if (player.burnTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      for (let i = 0; i < 3; i += 1) {
+        const bob = Math.sin(run.time * 14 + i * 2.1) * 2;
+        const fx = Math.round(player.x - 5 + i * 4);
+        const fy = Math.round(player.y - 22 - (i === 1 ? 4 : 0) + bob);
+        ctx.fillStyle = '#ff6b35';
+        ctx.fillRect(fx - 1, fy, 3, 5);
+        ctx.fillStyle = '#ffd166';
+        ctx.fillRect(fx, fy + 1, 1, 3);
+      }
+      ctx.restore();
+    }
+    if (player.slowTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.78;
+      for (let i = 0; i < 4; i += 1) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const bx = Math.round(player.x + side * (9 + (i > 1 ? 3 : 0)));
+        const by = Math.round(player.y - 2 + Math.sin(run.time * 2 + i) * 2);
+        ctx.fillStyle = '#b9f4ff';
+        ctx.fillRect(bx - 1, by - 2, 2, 2);
+        ctx.fillRect(bx, by - 4, 1, 2);
+        ctx.fillRect(bx - 2, by, 4, 1);
+      }
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.fillStyle = 'rgba(138, 247, 255, 0.95)';
@@ -2445,6 +2935,7 @@
     if (run.portalActive) drawPortal();
     if (room.type === 'chest') drawChest();
     drawCoins();
+    drawHazards();
 
     if (boss && !boss.dead) {
       drawBossTelegraph(boss);
@@ -2459,6 +2950,7 @@
     actors.sort((a, b) => a.y - b.y);
     for (const actor of actors) actor.draw();
 
+    drawSkillNova();
     drawBullets();
     drawParticles();
     drawDamageNumbers();
@@ -2489,6 +2981,25 @@
     }
     ctx.fillStyle = '#fff3c4';
     ctx.fillRect(Math.round(x) - 1, Math.round(y) - Math.max(1, r - 2), 1, 2);
+    ctx.restore();
+  }
+
+  function drawSkillGlyph(cx, cy, color) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(138, 247, 255, 0.14)';
+    ctx.fillRect(cx - 12, cy - 12, 24, 24);
+    ctx.fillStyle = '#e9feff';
+    ctx.fillRect(cx - 1, cy - 9, 2, 18);
+    ctx.fillRect(cx - 9, cy - 1, 18, 2);
+    ctx.fillStyle = color;
+    for (let i = 2; i < 8; i += 1) {
+      ctx.fillRect(cx - i, cy - i, 2, 2);
+      ctx.fillRect(cx + i - 1, cy - i, 2, 2);
+      ctx.fillRect(cx - i, cy + i - 1, 2, 2);
+      ctx.fillRect(cx + i - 1, cy + i - 1, 2, 2);
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(cx - 2, cy - 2, 4, 4);
     ctx.restore();
   }
 
@@ -2536,6 +3047,24 @@
     });
     drawText(formatTime(run.time), 624, 16, { size: 12, weight: '700', align: 'right', color: '#d9ceef' });
 
+    // Active elemental status, just under the top rail.
+    let statusX = 12;
+    if (run.player.burnTimer > 0) {
+      drawText(`灼烧 ${run.player.burnTimer.toFixed(1)}s`, statusX, 40, {
+        size: 9,
+        weight: '700',
+        color: '#ffb05f',
+      });
+      statusX += 72;
+    }
+    if (run.player.slowTimer > 0) {
+      drawText(`冰缓 ${run.player.slowTimer.toFixed(1)}s`, statusX, 40, {
+        size: 9,
+        weight: '700',
+        color: '#8be9ff',
+      });
+    }
+
     // Bottom strip: banded darkening instead of a soft gradient.
     for (let band = 0; band < 8; band += 1) {
       ctx.fillStyle = `rgba(7, 5, 14, ${0.12 + band * 0.105})`;
@@ -2567,6 +3096,48 @@
     if (weaponKey) drawArtAt(weaponKey, 26, 346, 1, false);
     drawText(run.weapons.length > 1 ? '武器 · Q 切换' : '武器', 48, 320, { size: 10, color: '#a99cc0' });
     drawText(weapon.name, 48, 339, { size: 14, weight: '800', color: weapon.color });
+
+    // Active skill slot: E / 星辉新星.
+    const skillX = 144;
+    const skillY = 314;
+    const skillReady = run.player.skillCd <= 0;
+    ctx.fillStyle = '#09060f';
+    ctx.fillRect(skillX, skillY, 32, 36);
+    ctx.fillStyle = '#1c1430';
+    ctx.fillRect(skillX + 2, skillY + 2, 28, 32);
+    ctx.fillStyle = '#3f2d61';
+    ctx.fillRect(skillX + 2, skillY + 2, 28, 1);
+    ctx.fillRect(skillX + 2, skillY + 2, 1, 32);
+    ctx.fillStyle = '#0b0715';
+    ctx.fillRect(skillX + 2, skillY + 33, 28, 1);
+    ctx.fillRect(skillX + 29, skillY + 2, 1, 32);
+    if (skillReady) {
+      ctx.fillStyle = `rgba(138, 247, 255, ${0.1 + 0.06 * Math.sin(run.time * 5)})`;
+      ctx.fillRect(skillX + 2, skillY + 2, 28, 32);
+    }
+    ctx.save();
+    if (!skillReady) ctx.globalAlpha = 0.35;
+    drawSkillGlyph(skillX + 16, skillY + 17, skillReady ? '#8af7ff' : '#7d6da3');
+    ctx.restore();
+    drawText('E', skillX + 5, skillY + 7, {
+      size: 8,
+      weight: '800',
+      color: skillReady ? '#ffe19a' : '#9a8bbb',
+      shadow: false,
+    });
+    if (!skillReady) {
+      const charge = clamp(1 - run.player.skillCd / SKILL.cooldown, 0, 1);
+      ctx.fillStyle = '#241a3a';
+      ctx.fillRect(skillX + 4, skillY + 30, 24, 3);
+      ctx.fillStyle = '#8af7ff';
+      ctx.fillRect(skillX + 4, skillY + 30, Math.max(1, Math.round(24 * charge)), 3);
+      drawText(run.player.skillCd.toFixed(1), skillX + 16, skillY + 18, {
+        size: 9,
+        weight: '800',
+        align: 'center',
+        color: '#e2d8f4',
+      });
+    }
 
     // Dash information (bottom-right).
     drawText('空格 冲刺', 624, 320, { size: 10, align: 'right', color: '#a99cc0' });
@@ -2732,6 +3303,7 @@
     input.mouse.down = false;
     input.dashBuffer = 0;
     input.interact = false;
+    input.skill = false;
   }
 
   function updateMousePosition(event) {
@@ -2778,7 +3350,7 @@
       input.keys.add(code);
       if (event.repeat) return;
       if (code === 'Space') input.dashBuffer = 0.12;
-      else if (code === 'KeyE') input.interact = true;
+      else if (code === 'KeyE') input.skill = true;
       else if (code === 'KeyQ') cycleWeapon();
       return;
     }
@@ -2875,16 +3447,43 @@
       roomTitle: run ? ROOMS[run.roomIndex].title : null,
       hp: run ? run.hp : null,
       maxHp: run ? run.maxHp : null,
-      player: run ? { x: Math.round(run.player.x), y: Math.round(run.player.y), invuln: run.player.invuln, dashCd: run.player.dashCd, speedBoostTimer: run.player.speedBoostTimer } : null,
+      roomCount: ROOMS.length,
+      theme: run ? currentRoom().theme : null,
+      player: run ? {
+        x: Math.round(run.player.x),
+        y: Math.round(run.player.y),
+        invuln: run.player.invuln,
+        dashCd: run.player.dashCd,
+        speedBoostTimer: run.player.speedBoostTimer,
+        skillCd: run.player.skillCd,
+        burnTimer: run.player.burnTimer,
+        slowTimer: run.player.slowTimer,
+        novaTimer: run.player.novaTimer,
+      } : null,
       enemies: enemies.filter((enemy) => !enemy.dead).map((enemy) => ({
         type: enemy.type,
         x: Math.round(enemy.x),
         y: Math.round(enemy.y),
         hp: enemy.hp,
         maxHp: enemy.maxHp,
+        r: enemy.r,
         phase: enemy.phase || 1,
         warnTime: enemy.warnTime || 0,
+        element: enemy.element || null,
+        castTime: enemy.castTime || 0,
+        castMax: enemy.castMax || 0,
+        shootTimer: enemy.shootTimer || 0,
+        stormTimer: enemy.stormTimer || 0,
       })),
+      hazards: hazards.map((hazard) => ({
+        x: Math.round(hazard.x),
+        y: Math.round(hazard.y),
+        radius: hazard.radius,
+        life: hazard.life,
+        maxLife: hazard.maxLife,
+        element: hazard.element,
+      })),
+      skill: { name: SKILL.name, cooldown: SKILL.cooldown, radius: SKILL.radius, damage: SKILL.damage },
       bullets: bullets.length,
       mouse: { x: Math.round(input.mouse.x), y: Math.round(input.mouse.y), inside: input.mouse.inside, down: input.mouse.down },
       fireCd: run ? run.player.fireCd : 0,
@@ -2958,6 +3557,32 @@
       hurtPlayer: (amount) => {
         if (run) hurtPlayer(amount, run.player.x, run.player.y - 10);
       },
+      setHp: (amount) => {
+        if (run) run.hp = clamp(amount, 1, run.maxHp);
+      },
+      setInvuln: (seconds) => {
+        if (run) run.player.invuln = Math.max(0, seconds);
+      },
+      spawnEnemy: (type, x = 320, y = 150) => {
+        if (!run) return false;
+        spawnEnemy(type, x, y);
+        return true;
+      },
+      useSkill: () => tryUseSkill(),
+      setSkillCooldown: (seconds) => {
+        if (run) run.player.skillCd = Math.max(0, seconds);
+      },
+      shootPlayer: (element = 'void', speed = 220) => {
+        if (!run) return false;
+        const angle = Math.atan2(30, 16);
+        spawnEnemyBullet(run.player.x - 16, run.player.y - 30, angle, speed, element, { damage: 1 });
+        return true;
+      },
+      spawnHazardAtPlayer: (element = 'shock', delay = 0.85) => {
+        if (!run) return false;
+        spawnHazard(run.player.x, run.player.y, 26, delay, element);
+        return true;
+      },
       toggleMute,
     };
   }
@@ -2990,7 +3615,7 @@
 
   function loadArt() {
     const names = [];
-    for (const character of ['wizzard_m', 'big_demon', 'swampy', 'chort']) {
+    for (const character of ['wizzard_m', 'big_demon', 'swampy', 'chort', 'imp', 'ice_zombie']) {
       for (const animation of ['idle', 'run']) {
         for (let frame = 0; frame < 4; frame += 1) names.push(`${character}_${animation}_anim_f${frame}`);
       }

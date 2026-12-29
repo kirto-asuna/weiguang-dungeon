@@ -7,7 +7,7 @@
 - 作者：Robert Norenberg（0x72）
 - 来源：<https://0x72.itch.io/dungeontileset-ii>；本次使用的角色/地形/UI 帧经公开镜像 [`lewiji/MagicMissile`](https://github.com/lewiji/MagicMissile) 取得。
 - 许可证：CC0 1.0 Universal，可自由使用、修改和商用，无需署名；本项目主动署名。说明文件保存在 `assets/0x72/LICENSE-0x72.txt`。
-- 使用范围：v0.4 的主角（`wizzard_m`）、史莱姆（`swampy`）、蝠（`chort`）、Boss（`big_demon`）、地面/墙体/旗帜/火把/法阵装饰、心形图标与武器图标，文件位于 `assets/0x72/`。
+- 使用范围：v0.4 的主角（`wizzard_m`）、史莱姆（`swampy`）、蝠（`chort`）、Boss（`big_demon`）、地面/墙体/旗帜/火把/法阵装饰、心形图标与武器图标；v0.5 新增火灵（`imp`）与冰灵（`ice_zombie`）的 idle/run 帧。文件均位于 `assets/0x72/`。
 - 许可证核验来源：0x72 资产页与公开使用说明均标注 CC0；镜像仓库的代码为 MIT，但本项目没有使用其代码，只使用标注为 CC0 的美术帧。
 - 与《元气骑士》的关系：仅把其 Boss 的轮廓、压迫感与预警表现作为设计参考；没有使用其素材、代码或标识。
 
@@ -44,7 +44,7 @@
 
 ### DeepSeek 编程智能体
 
-- 负责 v0.1～v0.4 的代码实现、测试扩展、素材集成、界面设计与仓库文档。
+- 负责 v0.1～v0.5 的代码实现、测试扩展、素材集成、界面设计与仓库文档。
 - 实际改动以仓库提交记录为准；功能通过 `tools/smoke-test.mjs` 验证。
 
 ### WorkBuddy（v5.13.2，Hy4.1 flash）
@@ -80,6 +80,12 @@
 - 标题背景改为本项目用 0x72 帧合成的 `assets/title-bg.png`；v0.2 豆包 SVG 保留为历史资源。
 - 视觉方向由 WorkBuddy 复核建议，具体实现、素材集成与测试由本会话（DeepSeek 编程智能体）完成；豆包未参与 v0.4 的新增内容。
 - 只将《元气骑士》作为 Boss 轮廓、压迫感和预警表现的设计参考，没有使用其素材、代码或标识。
+
+## v0.5 三关元素试炼
+
+- 新增 0x72 `imp` 与 `ice_zombie` 的 idle/run 各 4 帧，共 16 个 PNG（CC0 1.0），用于火灵与冰灵；其余素材沿用 v0.4。
+- v0.5 的关卡、敌人 AI、元素弹幕、Boss 落雷、星辉新星技能与界面更新由本会话（DeepSeek 编程智能体）实现；本版本没有新增 WorkBuddy 或豆包内容。
+- 仍只将《元气骑士》作为玩法节奏与 Boss 表现的参考，没有使用其素材、代码或标识。
 
 ## 许可证说明
 
