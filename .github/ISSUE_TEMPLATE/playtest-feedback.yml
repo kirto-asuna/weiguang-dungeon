@@ -4,7 +4,7 @@ title: "[试玩反馈] "
 body:
   - type: markdown
     attributes:
-      value: "感谢试玩《微光地牢》三关元素试炼（v0.5）。请尽量写清环境、预期和实际结果。"
+      value: "感谢试玩《微光地牢》精英、宝箱与大厅天赋（v0.6）。请尽量写清环境、预期和实际结果。"
   - type: input
     id: environment
     attributes:
@@ -20,6 +20,7 @@ body:
       options:
         - 在线版 GitHub Pages
         - 本地 index.html
+        - 单文件 HTML 离线版
     validations:
       required: true
   - type: input
